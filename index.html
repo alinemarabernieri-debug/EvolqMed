@@ -133,7 +133,13 @@ function normalizeEditorColor(value){
 }
 function cleanRichHTML(value){
  const raw=String(value??'');
- if(!/[<][a-z][^>]*>/i.test(raw))return esc(raw).replace(/\r?\n/g,'<br>');
+ if(!/[<][a-z][^>]*>/i.test(raw)){
+  // Decodifica entidades já gravadas como texto (&quot;, &#39;, &amp;)
+  // antes de escapar para HTML. Evita exibir &quot; literalmente e evita dupla codificação.
+  const decoder=document.createElement('textarea');
+  decoder.innerHTML=raw;
+  return esc(decoder.value).replace(/\r?\n/g,'<br>');
+ }
  const doc=new DOMParser().parseFromString(raw,'text/html');
  const walk=node=>{[...node.childNodes].forEach(child=>{
   if(child.nodeType===1){
