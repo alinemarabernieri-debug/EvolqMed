@@ -1,0 +1,11 @@
+{
+  "name": "Meu Banco — Médico-Legista",
+  "short_name": "Meu Banco",
+  "description": "Banco compartilhado de questões para concursos de Médico-Legista.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b1220",
+  "theme_color": "#111827",
+  "icons": [{"src":"icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]
+}
