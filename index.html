@@ -313,7 +313,7 @@ function renderDashboard(){
   <div class="dashboard-card"><h3 style="margin-top:0">✦ Simulado</h3><p class="muted small">Treine com questões ainda não respondidas, tempo definido e resultado ao final.</p><div class="actions"><button id="goSimBtn">Montar simulado</button><button class="secondary" id="goErrorsBtn">Revisar caderno de erros</button><button class="secondary" id="goFavoritesBtn">Ver favoritas</button></div></div>`
  renderPersonalLists();$('goSimBtn').onclick=()=>setTab('sim');$('goErrorsBtn').onclick=()=>{setTab('study');$('fStatus').value='wrong';applyFilters();};$('goFavoritesBtn').onclick=()=>{setTab('study');$('fStatus').value='favorite';applyFilters();};
 }
-function renderStats(){const total=state.answers.length,correct=state.answers.filter(a=>a.is_correct).length,wrong=total-correct,pct=total?Math.round(correct/total*100):0;$('stats').innerHTML=[['Respondidas',total],['Acertos',correct],['Erros',wrong],['Aproveitamento',pct+'%']].map(([a,b])=>`<div class="stat"><span>${a}</span><b>${b}</b></div>`).join('');}
+function renderStats(){const host=$('stats');if(!host)return;const total=state.answers.length,correct=state.answers.filter(a=>a.is_correct).length,wrong=total-correct,pct=total?Math.round(correct/total*100):0;host.innerHTML=[['Respondidas',total],['Acertos',correct],['Erros',wrong],['Aproveitamento',pct+'%']].map(([a,b])=>`<div class="stat"><span>${a}</span><b>${b}</b></div>`).join('');}
 async function loadProfile(){
   if(!state.user)return;
   msg('profileMsg','Carregando dados...');
