@@ -1,8 +1,8 @@
 
-const APP_CACHE = 'meu-banco-medico-legista-2026.12.02.2';
+const APP_CACHE = 'meu-banco-medico-legista-2026.12.02.3';
 
 self.addEventListener('install', event => {
-  self.skipWaiting();
+  event.waitUntil(Promise.resolve());
 });
 
 self.addEventListener('activate', event => {
@@ -28,7 +28,7 @@ self.addEventListener('message', event => {
   }
 });
 
-// Não armazena HTML nem API em cache.
+// Não guarda HTML nem API em cache.
 self.addEventListener('fetch', event => {
   const request = event.request;
 
