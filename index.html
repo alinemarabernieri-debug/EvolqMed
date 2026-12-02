@@ -20,7 +20,7 @@
   </section>
   <main id="appView" class="hidden">
     <section class="stats" id="stats"></section>
-    <section class="card"><div class="tabs"><button class="active" data-tab="study">Estudar</button><button data-tab="performance">Meu desempenho</button><button data-tab="admin" id="adminTab" class="hidden">Administração</button></div>
+    <section class="card"><div class="tabs"><button class="active" data-tab="study">Estudar</button><button data-tab="performance">Meu desempenho</button><button data-tab="profile">Meu perfil</button><button data-tab="admin" id="adminTab" class="hidden">Administração</button></div>
       <div id="studyPanel">
         <div class="filters">
           <div><label>Ano</label><select id="fYear"><option value="">Todos</option></select></div>
@@ -33,6 +33,31 @@
         <div class="row" style="margin-top:12px"><span id="countLabel" class="muted small"></span><button id="clearFilters" class="secondary right">Limpar filtros</button></div>
         <div id="questionArea" class="card" style="margin-top:14px"></div>
         <div class="row"><button id="prevBtn" class="secondary">Anterior</button><button id="nextBtn">Próxima</button><span id="position" class="muted small"></span></div>
+      </div>
+      <div id="profilePanel" class="hidden">
+        <h2 class="section-title">Meu perfil</h2>
+        <div class="card">
+          <h3>Dados pessoais</h3>
+          <form id="profileForm">
+            <label for="profileName">Nome completo</label><input id="profileName" autocomplete="name" required minlength="2" maxlength="120">
+            <label for="profilePhone">Telefone (opcional)</label><input id="profilePhone" type="tel" autocomplete="tel" placeholder="(00) 00000-0000" maxlength="30">
+            <label for="profileEmail">E-mail da conta</label><input id="profileEmail" type="email" readonly disabled>
+            <p class="muted small">O e-mail é exibido aqui, mas não pode ser alterado nesta tela.</p>
+            <div class="actions"><button type="submit">Salvar dados</button></div><p id="profileMsg" class="small muted" aria-live="polite"></p>
+          </form>
+        </div>
+        <div class="card">
+          <h3>Alterar senha</h3>
+          <form id="passwordForm">
+            <label for="currentPassword">Senha atual</label><input id="currentPassword" type="password" autocomplete="current-password" required>
+            <label for="newPassword">Nova senha</label><input id="newPassword" type="password" autocomplete="new-password" minlength="6" required>
+            <label for="confirmPassword">Confirmar nova senha</label><input id="confirmPassword" type="password" autocomplete="new-password" minlength="6" required>
+            <div class="actions"><button type="submit">Atualizar senha</button></div><p id="passwordMsg" class="small muted" aria-live="polite"></p>
+          </form>
+        </div>
+        <div class="card">
+          <h3>Resumo da conta</h3><div id="profileSummary" class="muted small">Carregando...</div>
+        </div>
       </div>
       <div id="performancePanel" class="hidden"><h2 class="section-title">Meu desempenho</h2><div id="performanceContent"></div><div class="actions"><button id="resetAll" class="danger">Apagar meu histórico</button><button id="resetSubject" class="secondary">Apagar histórico da disciplina selecionada</button></div><p class="muted small">Isso apaga somente suas respostas e estatísticas. As questões compartilhadas e os comentários permanecem.</p></div>
       <div id="adminPanel" class="hidden">
@@ -94,11 +119,11 @@ const db=createClient(SUPABASE_URL,SUPABASE_KEY);
 const $=id=>document.getElementById(id); const state={user:null,isAdmin:false,questions:[],keys:{},answers:[],filtered:[],index:0,tab:'study'};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const msg=(id,t)=>$(id).textContent=t;
-function setTab(tab){state.tab=tab;document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));['study','performance','admin'].forEach(x=>$(x+'Panel').classList.toggle('hidden',x!==tab));if(tab==='performance')renderPerformance();if(tab==='admin'){renderAdminList();if(state.isAdmin)loadGlobalStats();}}
+function setTab(tab){state.tab=tab;document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));['study','performance','profile','admin'].forEach(x=>$(x+'Panel').classList.toggle('hidden',x!==tab));if(tab==='performance')renderPerformance();if(tab==='profile')loadProfile();if(tab==='admin'){renderAdminList();if(state.isAdmin)loadGlobalStats();}}
 function setAdminSection(section){document.querySelectorAll('[data-admin-section]').forEach(b=>b.classList.toggle('active',b.dataset.adminSection===section));document.querySelectorAll('.admin-section').forEach(el=>el.classList.toggle('hidden',el.id!==section));if(section==='adminStats'&&state.isAdmin)loadGlobalStats();if(section==='adminUsers'&&state.isAdmin)loadUserManagement();if(section==='adminQuestionList')renderAdminList();}
 document.querySelectorAll('[data-admin-section]').forEach(b=>b.addEventListener('click',()=>setAdminSection(b.dataset.adminSection)));
 document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>setTab(b.dataset.tab)));
-async function ensureUserProfile(user){let {data,error}=await db.from('user_profiles').select('full_name').eq('user_id',user.id).maybeSingle();if(error){console.warn('Perfil:',error.message);return user.email||'Usuário';}if(data?.full_name)return data.full_name;let fullName='';while(fullName.trim().length<2){fullName=prompt('Bem-vindo(a)! Digite seu nome e sobrenome para identificação no banco:')||'';if(!fullName)return user.email||'Usuário';}const saved=await db.from('user_profiles').insert({user_id:user.id,full_name:fullName.trim()});if(saved.error){alert('Não foi possível salvar seu nome: '+saved.error.message);return user.email||'Usuário';}return fullName.trim();}
+async function ensureUserProfile(user){let {data,error}=await db.from('user_profiles').select('full_name,phone').eq('user_id',user.id).maybeSingle();if(error){console.warn('Perfil:',error.message);return user.email||'Usuário';}if(data?.full_name)return data.full_name;let fullName='';while(fullName.trim().length<2){fullName=prompt('Bem-vindo(a)! Digite seu nome e sobrenome para identificação no banco:')||'';if(!fullName)return user.email||'Usuário';}const saved=await db.from('user_profiles').upsert({user_id:user.id,full_name:fullName.trim(),phone:null},{onConflict:'user_id'});if(saved.error){alert('Não foi possível salvar seu nome: '+saved.error.message);return user.email||'Usuário';}return fullName.trim();}
 async function loadApp(){const {data:{user}}=await db.auth.getUser();if(!user){$('loginView').classList.remove('hidden');$('appView').classList.add('hidden');$('logoutBtn').classList.add('hidden');return;}state.user=user;const displayName=await ensureUserProfile(user);const access=await db.rpc('user_is_active');if(access.error){alert('Não foi possível verificar o status da conta. Execute o SQL de gerenciamento de usuários.');await db.auth.signOut();return;}if(access.data!==true){alert('Sua conta está bloqueada. Entre em contato com a administradora.');await db.auth.signOut();return;}$('loginView').classList.add('hidden');$('appView').classList.remove('hidden');$('logoutBtn').classList.remove('hidden');$('userLabel').textContent=displayName;
  const {data:roleData,error:roleErr}=await db.rpc('is_admin');if(roleErr){console.error(roleErr);alert('Não foi possível verificar seu perfil. Confira a função public.is_admin() no Supabase.');return;}state.isAdmin=roleData===true;$('adminTab').classList.toggle('hidden',!state.isAdmin);
  await loadQuestions();await loadAnswers();renderStats();applyFilters();setTab('study');}
@@ -115,6 +140,41 @@ function renderQuestion(){const q=state.filtered[state.index];$('countLabel').te
 async function submitAnswer(questionId){const selected=document.querySelector('input[name="answer"]:checked')?.value;if(!selected){alert('Selecione uma alternativa.');return;}const btn=$('sendAnswer');btn.disabled=true;const {data,error}=await db.rpc('submit_answer',{p_question_id:questionId,p_selected_answer:selected});if(error){btn.disabled=false;alert('Não foi possível registrar: '+error.message);return;}await loadAnswers();renderStats();const q=state.filtered[state.index];const result=Array.isArray(data)?data[0]:data;const correct=result?.is_correct;const correctAnswer=result?.correct_answer;const explanation=result?.explanation;$('answerFeedback').innerHTML=`<div class="feedback ${correct?'good':'bad'}"><b>${correct?'Você acertou!':'Você errou.'}</b><p>Sua resposta: ${esc(selected)}</p><p><b>Gabarito: ${esc(correctAnswer)}</b></p><p>${esc(explanation)}</p></div>`;await loadQuestions();}
 $('prevBtn').onclick=()=>{state.index--;renderQuestion()};$('nextBtn').onclick=()=>{state.index++;renderQuestion()};
 function renderStats(){const total=state.answers.length,correct=state.answers.filter(a=>a.is_correct).length,wrong=total-correct,pct=total?Math.round(correct/total*100):0;$('stats').innerHTML=[['Respondidas',total],['Acertos',correct],['Erros',wrong],['Aproveitamento',pct+'%']].map(([a,b])=>`<div class="stat"><span>${a}</span><b>${b}</b></div>`).join('');}
+async function loadProfile(){
+  if(!state.user)return;
+  msg('profileMsg','Carregando dados...');
+  const {data,error}=await db.from('user_profiles').select('full_name,phone,updated_at').eq('user_id',state.user.id).maybeSingle();
+  if(error){msg('profileMsg','Erro ao carregar perfil: '+error.message+' — confira se executou o SQL de atualização do perfil.');return;}
+  $('profileName').value=data?.full_name||'';
+  $('profilePhone').value=data?.phone||'';
+  $('profileEmail').value=state.user.email||'';
+  const created=state.user.created_at?new Date(state.user.created_at).toLocaleDateString('pt-BR'):'—';
+  const total=state.answers.length,correct=state.answers.filter(a=>a.is_correct).length;
+  $('profileSummary').innerHTML=`<p><b>Conta criada:</b> ${esc(created)}</p><p><b>Questões respondidas:</b> ${total}</p><p><b>Acertos:</b> ${correct}</p><p><b>Erros:</b> ${total-correct}</p><p><b>Aproveitamento:</b> ${total?Math.round(correct/total*100):0}%</p>`;
+  msg('profileMsg','');
+}
+$('profileForm').onsubmit=async e=>{
+  e.preventDefault();if(!state.user)return;
+  const full_name=$('profileName').value.trim(),phone=$('profilePhone').value.trim()||null;
+  if(full_name.length<2){msg('profileMsg','Informe seu nome completo.');return;}
+  msg('profileMsg','Salvando...');
+  const {error}=await db.from('user_profiles').upsert({user_id:state.user.id,full_name,phone,updated_at:new Date().toISOString()},{onConflict:'user_id'});
+  if(error){msg('profileMsg','Não foi possível salvar: '+error.message);return;}
+  $('userLabel').textContent=full_name;msg('profileMsg','Dados atualizados com sucesso.');
+};
+$('passwordForm').onsubmit=async e=>{
+  e.preventDefault();if(!state.user)return;
+  const current=$('currentPassword').value,newPass=$('newPassword').value,confirmPass=$('confirmPassword').value;
+  if(newPass.length<6){msg('passwordMsg','A nova senha deve ter pelo menos 6 caracteres.');return;}
+  if(newPass!==confirmPass){msg('passwordMsg','A confirmação não corresponde à nova senha.');return;}
+  msg('passwordMsg','Verificando senha atual...');
+  const verified=await db.auth.signInWithPassword({email:state.user.email,password:current});
+  if(verified.error){msg('passwordMsg','A senha atual está incorreta.');return;}
+  msg('passwordMsg','Atualizando senha...');
+  const {error}=await db.auth.updateUser({password:newPass});
+  if(error){msg('passwordMsg','Não foi possível alterar a senha: '+error.message);return;}
+  $('passwordForm').reset();msg('passwordMsg','Senha alterada com sucesso.');
+};
 function renderPerformance(){const groups={};state.answers.forEach(a=>{const q=state.questions.find(q=>q.id===a.question_id);const s=q?.subject||'Sem disciplina';groups[s]??={total:0,correct:0};groups[s].total++;if(a.is_correct)groups[s].correct++;});$('performanceContent').innerHTML=`<p>Você respondeu <b>${state.answers.length}</b> de <b>${state.questions.length}</b> questões disponíveis.</p><div class="question-list">${Object.entries(groups).sort().map(([s,v])=>`<div class="qitem"><b>${esc(s)}</b><span class="muted small">${v.total} respondidas · ${v.correct} acertos · ${v.total-v.correct} erros · ${Math.round(v.correct/v.total*100)}% de aproveitamento</span></div>`).join('')||'<p class="muted">Você ainda não respondeu questões.</p>'}</div>`;}
 $('resetAll').onclick=async()=>{if(!confirm('Apagar todas as suas respostas e estatísticas? As questões compartilhadas não serão apagadas.'))return;const {error}=await db.from('answers').delete().eq('user_id',state.user.id);if(error){alert(error.message);return;}await loadAnswers();renderStats();renderPerformance();applyFilters();};
 $('resetSubject').onclick=async()=>{const subject=$('fSubject').value;if(!subject){alert('Primeiro selecione uma disciplina no filtro da aba Estudar.');return;}if(!confirm(`Apagar seu histórico de ${subject}?`))return;const ids=state.questions.filter(q=>q.subject===subject).map(q=>q.id);if(!ids.length)return;const {error}=await db.from('answers').delete().eq('user_id',state.user.id).in('question_id',ids);if(error){alert(error.message);return;}await loadAnswers();renderStats();renderPerformance();applyFilters();};
