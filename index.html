@@ -394,7 +394,7 @@ $('importBackupBtn').onclick=()=>$('importBackupFile').click();$('importBackupFi
 $('loginForm').onsubmit=async e=>{e.preventDefault();msg('loginMsg','Entrando...');const {error}=await db.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});if(error){msg('loginMsg','Não foi possível entrar: '+error.message);return;}await loadApp();};$('logoutBtn').onclick=async()=>{await db.auth.signOut();state.user=null;await loadApp();};
 db.auth.onAuthStateChange((_event,session)=>{if(!session){state.user=null;$('appView').classList.add('hidden');$('loginView').classList.remove('hidden');$('logoutBtn').classList.add('hidden');}});
 // Atualização controlada do aplicativo (versão 2026.12.02.3).
-const APP_VERSION='2026.12.02.3';
+const APP_VERSION='2026.12.02.4';
 let pendingAppWorker=null;
 let appUpdateReloading=false;
 function showAppUpdate(worker=null){pendingAppWorker=worker||pendingAppWorker;const notice=document.getElementById('appUpdateNotice');if(notice)notice.classList.add('show');}
