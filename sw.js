@@ -1,5 +1,5 @@
 
-const APP_CACHE = 'meu-banco-medico-legista-2026.12.02.3';
+const APP_CACHE = 'meu-banco-medico-legista-2026.12.03.10';
 
 self.addEventListener('install', event => {
   event.waitUntil(Promise.resolve());
