@@ -899,7 +899,7 @@ window.loadImportBatches=loadImportBatches; // expõe o carregamento para a nave
 function renderImportBatch(batchId,allRows,batches){
  const host=$('import-batch-'+batchId);if(!host)return;
  const batch=batches.find(x=>x.id===batchId),rows=allRows.filter(x=>x.batch_id===batchId);
- host.innerHTML=rows.map(q=>'<article class="qitem" style="border-color:'+(q.status==='pending'?'#b78b35':'var(--line)')+'"><div class="row"><b class="grow">Questão '+q.sequence_no+'</b><span class="tag">'+esc(q.status)+'</span><span class="muted small">Página '+(q.source_page||'—')+'</span></div><label>Enunciado</label><textarea data-imp-statement="'+q.id+'">'+esc(q.statement||'')+'</textarea><div class="grid">'+['A','B','C','D'].map(k=>'<div><label>Alternativa '+k+'</label><textarea data-imp-alt="'+q.id+'" data-letter="'+k+'">'+esc(q.alternatives?.[k]||'')+'</textarea></div>').join('')+'</div><div style="margin:8px 0"><label><input type="checkbox" data-imp-has-e="'+q.id+'" '+(q.alternatives?.E?'checked':'')+'> Esta questão tem alternativa E</label><div data-imp-e-wrap="'+q.id+'" style="display:'+(q.alternatives?.E?'block':'none')+';margin-top:6px"><label>Alternativa E</label><textarea data-imp-alt="'+q.id+'" data-letter="E">'+esc(q.alternatives?.E||'')+'</textarea></div></div><div class="grid"><div><label>Gabarito (não presumir)</label><select data-imp-key="'+q.id+'"><option value="">Não informado / revisar</option>'+['A','B','C','D','E'].map(k=>'<option value="'+k+'" '+(q.correct_answer===k?'selected':'')+'>'+k+'</option>').join('')+'</select></div><div><label>Disciplina</label><input data-imp-subject="'+q.id+'" value="'+esc(q.subject||'')+'" placeholder="Ex.: Clínica Médica"></div><div><label>Tipo de conhecimento</label><input data-imp-knowledge="'+q.id+'" value="'+esc(q.knowledge_type||'')+'" placeholder="Ex.: Conhecimentos Específicos"></div><div><label>Assunto</label><input data-imp-topic="'+q.id+'" value="'+esc(q.topic||'')+'" placeholder="Opcional"></div></div><label>Comentário / explicação (opcional)</label><textarea data-imp-explanation="'+q.id+'">'+esc(q.explanation||'')+'</textarea><div class="actions"><button type="button" data-imp-save="'+q.id+'" class="secondary">Salvar revisão</button><button type="button" data-imp-approve="'+q.id+'" '+(q.status!=='pending'?'disabled':'')+'>Aprovar e publicar</button><button type="button" data-imp-reject="'+q.id+'" class="danger" '+(q.status!=='pending'?'disabled':'')+'>Excluir do lote</button></div></article>').join('');
+ host.innerHTML=rows.map(q=>'<article class="qitem" style="border-color:'+(q.status==='pending'?'#b78b35':'var(--line)')+'"><div class="row"><b class="grow">Questão '+q.sequence_no+'</b><span class="tag">'+esc(q.status)+'</span><span class="muted small">Página '+(q.source_page||'—')+'</span></div><label>Enunciado</label><textarea data-imp-statement="'+q.id+'">'+esc(q.statement||'')+'</textarea><div class="grid">'+['A','B','C','D'].map(k=>'<div><label>Alternativa '+k+'</label><textarea data-imp-alt="'+q.id+'" data-letter="'+k+'">'+esc(q.alternatives?.[k]||'')+'</textarea></div>').join('')+'</div><div style="margin:8px 0"><label><input type="checkbox" data-imp-has-e="'+q.id+'" '+(q.alternatives?.E?'checked':'')+'> Esta questão tem alternativa E</label><div data-imp-e-wrap="'+q.id+'" style="display:'+(q.alternatives?.E?'block':'none')+';margin-top:6px"><label>Alternativa E</label><textarea data-imp-alt="'+q.id+'" data-letter="E">'+esc(q.alternatives?.E||'')+'</textarea></div></div><div class="grid"><div><label>Gabarito (não presumir)</label><select data-imp-key="'+q.id+'"><option value="">Não informado / revisar</option>'+['A','B','C','D','E'].map(k=>'<option value="'+k+'" '+(q.correct_answer===k?'selected':'')+'>'+k+'</option>').join('')+'</select></div><div><label>Disciplina</label><input data-imp-subject="'+q.id+'" value="'+esc(q.subject||'')+'" placeholder="Ex.: Clínica Médica"></div><div><label>Tipo de conhecimento</label><input data-imp-knowledge="'+q.id+'" value="'+esc(q.knowledge_type||'')+'" placeholder="Ex.: Conhecimentos Específicos"></div><div><label>Assunto</label><input data-imp-topic="'+q.id+'" value="'+esc(q.topic||'')+'" placeholder="Opcional"></div></div><label>Comentário / explicação (opcional)</label><textarea data-imp-explanation="'+q.id+'">'+esc(q.explanation||'')+'</textarea><div class="actions"><button type="button" data-imp-save="'+q.id+'" class="secondary">Salvar revisão</button><button type="button" data-imp-approve="'+q.id+'" '+(q.status==='approved'||q.published_question_id?'disabled':'')+'>Aprovar e publicar</button><button type="button" data-imp-reject="'+q.id+'" class="danger" '+(q.status==='approved'||q.published_question_id?'disabled':'')+'>Excluir do lote</button></div></article>').join('');
  host.querySelectorAll('[data-imp-has-e]').forEach(box=>box.onchange=()=>{const wrap=host.querySelector('[data-imp-e-wrap="'+box.dataset.impHasE+'"]');if(wrap)wrap.style.display=box.checked?'block':'none';});
  host.querySelectorAll('[data-imp-save]').forEach(b=>b.onclick=()=>saveImportedQuestion(b.dataset.impSave));
  host.querySelectorAll('[data-imp-approve]').forEach(b=>b.onclick=()=>approveImportedQuestion(b.dataset.impApprove,batch));
@@ -910,19 +910,28 @@ async function saveImportedQuestion(id){
  const saveButton=document.querySelector('[data-imp-save="'+id+'"]');
  if(saveButton){saveButton.disabled=true;saveButton.textContent='Salvando...';}
  try{
-  const current=await db.from('exam_import_questions').select('status').eq('id',id).single();
+  const current=await db.from('exam_import_questions').select('status,published_question_id').eq('id',id).single();
   if(current.error)throw new Error('Não foi possível verificar o status da questão: '+current.error.message);
   const statement=get('[data-imp-statement="'+id+'"]').value,alternatives={};
   document.querySelectorAll('[data-imp-alt="'+id+'"]').forEach(el=>{if(el.dataset.letter!=='E'&&el.value.trim())alternatives[el.dataset.letter]=el.value.trim();});
   const hasE=get('[data-imp-has-e="'+id+'"]')?.checked;
   if(hasE){const e=get('[data-imp-alt="'+id+'"][data-letter="E"]')?.value.trim();if(e)alternatives.E=e;}
   const payload={statement,alternatives,correct_answer:get('[data-imp-key="'+id+'"]').value||null,subject:get('[data-imp-subject="'+id+'"]').value.trim()||null,topic:get('[data-imp-topic="'+id+'"]').value.trim()||null,knowledge_type:get('[data-imp-knowledge="'+id+'"]').value.trim()||null,explanation:get('[data-imp-explanation="'+id+'"]').value.trim()||null};
-  // Salvar a revisão nunca publica a questão nem altera seu status.
-  if(current.data.status==='pending')payload.status='pending';
-  const saved=await db.from('exam_import_questions').update(payload).eq('id',id).select('status').single();
+  // Salvar mantém questões publicadas protegidas; qualquer rascunho não publicado volta a ficar pendente para aprovação.
+  if(current.data.status!=='approved'&&!current.data.published_question_id)payload.status='pending';
+  const saved=await db.from('exam_import_questions').update(payload).eq('id',id).select('status,published_question_id').single();
   if(saved.error)throw new Error('Erro ao salvar revisão: '+saved.error.message);
-  if(current.data.status==='pending'&&saved.data.status!=='pending')throw new Error('A revisão foi salva, mas o status deixou de ser pendente. Atualize a página e confira o lote antes de continuar.');
-  importMsg('Revisão salva. A questão continua pendente; agora você pode aprová-la e publicá-la quando estiver pronta.');
+  const isPublished=saved.data.status==='approved'||!!saved.data.published_question_id;
+  const article=saveButton?.closest('article');
+  const approveButton=article?.querySelector('[data-imp-approve="'+id+'"]');
+  const rejectButton=article?.querySelector('[data-imp-reject="'+id+'"]');
+  if(approveButton)approveButton.disabled=isPublished;
+  if(rejectButton)rejectButton.disabled=isPublished;
+  const statusTag=article?.querySelector('.tag');
+  if(statusTag&&!isPublished)statusTag.textContent='pending';
+  if(article&&!isPublished)article.style.borderColor='#b78b35';
+  if(isPublished)importMsg('Esta questão já está publicada e permanece protegida.');
+  else importMsg('Revisão salva. A questão está pendente e o botão Aprovar e publicar está liberado.');
  }catch(error){
   importMsg(error.message||'Não foi possível salvar a revisão.');
  }finally{
@@ -933,7 +942,7 @@ async function approveImportedQuestion(id,batch){
  const get=(selector)=>document.querySelector(selector),q={};
  const row=(await db.from('exam_import_questions').select('*').eq('id',id).single());
  if(row.error){importMsg('Erro ao abrir questão: '+row.error.message);return;}
- const draft=row.data,statement=get('[data-imp-statement="'+id+'"]').value,alternatives={};
+ const draft=row.data;if(draft.status==='approved'||draft.published_question_id){importMsg('Esta questão já foi publicada. Não é possível publicá-la novamente.');return;}const draft=row.data,statement=get('[data-imp-statement="'+id+'"]').value,alternatives={};
  document.querySelectorAll('[data-imp-alt="'+id+'"]').forEach(el=>{if(el.dataset.letter!=='E'&&el.value.trim())alternatives[el.dataset.letter]=el.value.trim();});const hasE=document.querySelector('[data-imp-has-e="'+id+'"]')?.checked;if(hasE){const e=document.querySelector('[data-imp-alt="'+id+'"][data-letter="E"]')?.value.trim();if(e)alternatives.E=e;}
  const key=get('[data-imp-key="'+id+'"]').value,subject=get('[data-imp-subject="'+id+'"]').value.trim(),knowledgeType=get('[data-imp-knowledge="'+id+'"]').value.trim(),topic=get('[data-imp-topic="'+id+'"]').value.trim(),explanation=get('[data-imp-explanation="'+id+'"]').value.trim();
  if(!statement.trim()||Object.keys(alternatives).length<4||!subject||!knowledgeType||!key||!alternatives[key]){importMsg('Antes de aprovar, confira enunciado, pelo menos quatro alternativas, disciplina, tipo de conhecimento e gabarito. O sistema não inventa gabarito.');return;}
@@ -980,7 +989,7 @@ db.auth.onAuthStateChange((event,session)=>{if(event==='PASSWORD_RECOVERY'){show
 // Exibe erros de links de recuperação expirados/inválidos retornados pelo Supabase.
 (()=>{const query=new URLSearchParams(window.location.search);const hash=new URLSearchParams(window.location.hash.replace(/^#/,'').replace(/^\?/,''));const error=query.get('error_description')||query.get('error')||query.get('error_code')||hash.get('error_description')||hash.get('error')||hash.get('error_code');if(error){const normalized=decodeURIComponent(String(error).replace(/\+/g,' '));$('recoveryMsg').textContent=/expired|invalid|otp_expired|access_denied/i.test(normalized)?'Este link de recuperação é inválido ou expirou. Solicite um novo link.':normalized;$('loginView').classList.remove('hidden');$('appView').classList.add('hidden');$('loginForm').classList.remove('hidden');$('recoveryRequestForm').classList.add('hidden');$('passwordRecoveryForm').classList.add('hidden');}})();
 // Atualização controlada: só exibe o aviso quando existe um Service Worker novo aguardando ativação.
-const APP_VERSION='2026.12.04.11';
+const APP_VERSION='2026.12.04.12';
 let pendingAppWorker=null;
 let appUpdateReloading=false;
 function showAppUpdate(worker){
