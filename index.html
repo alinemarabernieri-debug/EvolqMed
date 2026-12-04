@@ -745,7 +745,6 @@ function showLoginForm(){ $('recoveryRequestForm').classList.add('hidden');$('pa
 function showNewPasswordForm(){ $('loginView').classList.remove('hidden');$('appView').classList.add('hidden');$('loginForm').classList.add('hidden');$('recoveryRequestForm').classList.add('hidden');$('passwordRecoveryForm').classList.remove('hidden');$('loginMsg').textContent='';$('recoveryMsg').textContent='Link validado. Cadastre sua nova senha.'; }
 $('forgotPasswordBtn').onclick=showRecoveryRequest;
 $('cancelRecoveryBtn').onclick=showLoginForm;
-$('loginForm').onsubmit=async e=>{e.preventDefault();msg('loginMsg','Entrando...');const {error}=await db.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});if(error){msg('loginMsg','Não foi possível entrar: '+error.message);return;}
 /* Central de importação de provas: extração local e aprovação humana antes da publicação. */
 const IMPORT_BUCKET='exam-imports';
 let importPdfModule=null;
@@ -862,6 +861,8 @@ $('startPdfImport')?.addEventListener('click',async()=>{
  }catch(error){console.error(error);importMsg('Não foi possível importar: '+(error.message||error));}finally{btn.disabled=false;}
 });
 $('refreshImportBatches')?.addEventListener('click',loadImportBatches);
+
+$('loginForm').onsubmit=async e=>{e.preventDefault();msg('loginMsg','Entrando...');const {error}=await db.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});if(error){msg('loginMsg','Não foi possível entrar: '+error.message);return;}
 
 loadApp();};
 $('recoveryRequestForm').onsubmit=async e=>{e.preventDefault();const email=$('recoveryEmail').value.trim();if(!email){$('recoveryMsg').textContent='Informe o e-mail cadastrado.';return;}const btn=$('recoveryRequestForm').querySelector('button[type="submit"]');btn.disabled=true;$('recoveryMsg').textContent='Enviando solicitação...';try{const redirectTo=window.location.origin+window.location.pathname;const {error}=await db.auth.resetPasswordForEmail(email,{redirectTo});if(error)throw error;$('recoveryMsg').textContent='Se este e-mail estiver cadastrado, você receberá uma mensagem com o link de recuperação. Verifique também a caixa de spam.';}catch(error){$('recoveryMsg').textContent='Não foi possível enviar o link: '+(error.message||'erro inesperado')+'. Tente novamente mais tarde.';}finally{btn.disabled=false;}};
