@@ -789,23 +789,26 @@ async function extractPdfQuestions(file){
  for(let n=1;n<=pdf.numPages;n++){
   importMsg('Lendo página '+n+' de '+pdf.numPages+'...');
   const page=await pdf.getPage(n),content=await page.getTextContent(),viewport=page.getViewport({scale:1});
-  const rows=[];
+  // Separa as colunas ANTES de agrupar linhas. Agrupar a página inteira por
+  // coordenada Y mistura trechos de colunas diferentes em PDFs com alturas iguais.
+  const columns=[[],[]],mid=viewport.width/2;
   for(const item of content.items){
    if(!item.str||!item.str.trim())continue;
    const x=Number(item.transform?.[4]||0),y=Number(item.transform?.[5]||0);
-   let row=rows.find(r=>Math.abs(r.y-y)<=3);
-   if(!row){row={y,items:[]};rows.push(row);}
-   row.items.push({x,text:item.str});
+   columns[x<mid?0:1].push({x,y,text:item.str});
   }
-  rows.sort((a,b)=>b.y-a.y);
-  const left=[],right=[],mid=viewport.width/2;
-  for(const row of rows){
-   row.items.sort((a,b)=>a.x-b.x);
-   const l=row.items.filter(i=>i.x<mid),r=row.items.filter(i=>i.x>=mid);
-   if(l.length)left.push(l.map(i=>i.text).join(' ').trim());
-   if(r.length)right.push(r.map(i=>i.text).join(' ').trim());
-  }
-  const text=(right.length?left.concat(right):left).filter(Boolean).join('\n');
+  const columnText=columns.map(items=>{
+   items.sort((a,b)=>b.y-a.y||a.x-b.x);
+   const lines=[];
+   for(const item of items){
+    let line=lines.find(v=>Math.abs(v.y-item.y)<=2.5);
+    if(!line){line={y:item.y,items:[]};lines.push(line);}
+    line.items.push(item);
+   }
+   return lines.sort((a,b)=>b.y-a.y).map(line=>line.items.sort((a,b)=>a.x-b.x).map(v=>v.text).join(' ').replace(/\s+/g,' ').trim()).filter(Boolean).join('\n');
+  });
+  // A leitura segue a ordem natural: coluna esquerda inteira, depois direita.
+  const text=columnText.filter(Boolean).join('\n');
   pages.push({page:n,text});
  }
  return {pages,questions:splitPdfQuestions(pages),pageCount:pdf.numPages};
