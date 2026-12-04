@@ -745,7 +745,7 @@ function showLoginForm(){ $('recoveryRequestForm').classList.add('hidden');$('pa
 function showNewPasswordForm(){ $('loginView').classList.remove('hidden');$('appView').classList.add('hidden');$('loginForm').classList.add('hidden');$('recoveryRequestForm').classList.add('hidden');$('passwordRecoveryForm').classList.remove('hidden');$('loginMsg').textContent='';$('recoveryMsg').textContent='Link validado. Cadastre sua nova senha.'; }
 $('forgotPasswordBtn').onclick=showRecoveryRequest;
 $('cancelRecoveryBtn').onclick=showLoginForm;
-$('loginForm').onsubmit=async e=>{e.preventDefault();msg('loginMsg','Entrando...');const {error}=await db.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});if(error){msg('loginMsg','Não foi possível entrar: '+error.message);return;}await 
+$('loginForm').onsubmit=async e=>{e.preventDefault();msg('loginMsg','Entrando...');const {error}=await db.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});if(error){msg('loginMsg','Não foi possível entrar: '+error.message);return;}
 /* Central de importação de provas: extração local e aprovação humana antes da publicação. */
 const IMPORT_BUCKET='exam-imports';
 let importPdfModule=null;
