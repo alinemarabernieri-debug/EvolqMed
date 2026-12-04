@@ -806,6 +806,7 @@ async function loadImportBatches(){
  host.querySelectorAll('[data-import-batch]').forEach(btn=>btn.onclick=()=>renderImportBatch(btn.dataset.importBatch,rows,batches));
  host.querySelectorAll('[data-import-download]').forEach(btn=>btn.onclick=async()=>{const b=batches.find(x=>x.id===btn.dataset.importDownload);if(!b?.original_file_path)return;const {data,error}=await db.storage.from(IMPORT_BUCKET).createSignedUrl(b.original_file_path,60);if(error){importMsg('Não foi possível gerar o link do PDF: '+error.message);return;}window.open(data.signedUrl,'_blank','noopener');});
 }
+window.loadImportBatches=loadImportBatches; // expõe o carregamento para a navegação administrativa global.
 function renderImportBatch(batchId,allRows,batches){
  const host=$('import-batch-'+batchId);if(!host)return;
  const batch=batches.find(x=>x.id===batchId),rows=allRows.filter(x=>x.batch_id===batchId);
