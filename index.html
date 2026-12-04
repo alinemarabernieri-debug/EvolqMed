@@ -805,8 +805,7 @@ async function extractPdfQuestions(file){
  for(let n=1;n<=pdf.numPages;n++){
   importMsg('Lendo página '+n+' de '+pdf.numPages+'...');
   const page=await pdf.getPage(n),content=await page.getTextContent(),viewport=page.getViewport({scale:1});
-  // Separa as colunas ANTES de agrupar linhas. Agrupar a página inteira por
-  // coordenada Y mistura trechos de colunas diferentes em PDFs com alturas iguais.
+  // Separa as colunas antes de agrupar linhas para evitar misturar blocos na mesma altura.
   const columns=[[],[]],mid=viewport.width/2;
   for(const item of content.items){
    if(!item.str||!item.str.trim())continue;
@@ -821,10 +820,11 @@ async function extractPdfQuestions(file){
     if(!line){line={y:item.y,items:[]};lines.push(line);}
     line.items.push(item);
    }
-   return lines.sort((a,b)=>b.y-a.y).map(line=>line.items.sort((a,b)=>a.x-b.x).map(v=>v.text).join(' ').replace(/\\s+/g,' ').trim()).filter(Boolean).join('\\n');
+   return lines.sort((a,b)=>b.y-a.y)
+    .map(line=>line.items.sort((a,b)=>a.x-b.x).map(v=>v.text).join(' ').replace(/\s+/g,' ').trim())
+    .filter(Boolean).join('\n');
   });
-  // A leitura segue a ordem natural: coluna esquerda inteira, depois direita.
-  const text=columnText.filter(Boolean).join('\\n');
+  const text=columnText.filter(Boolean).join('\n');
   pages.push({page:n,text});
  }
  return {pages,questions:splitPdfQuestions(pages),pageCount:pdf.numPages};
