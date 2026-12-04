@@ -773,7 +773,7 @@ function splitPdfQuestions(pages){
   while((hit=markerRe.exec(block))!==null){
    const letter=(hit[1]||hit[2]||hit[3]||'').toUpperCase();
    if(!letter)continue;
-   markers.push({letter,index:hit.index+hit[0].search(/[A-E]/i),end:markerRe.lastIndex});
+   const markerOffset=hit[0].indexOf('(')>=0?hit[0].indexOf('('):hit[0].search(/[A-E]/i);\n   markers.push({letter,index:hit.index+markerOffset,end:markerRe.lastIndex});
   }
   const unique=markers.filter((v,j,a)=>a.findIndex(x=>x.letter===v.letter)===j);
   const ordered=unique.filter((v,j)=>j===0||'ABCDE'.indexOf(v.letter)>'ABCDE'.indexOf(unique[j-1].letter));
