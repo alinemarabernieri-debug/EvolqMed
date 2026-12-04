@@ -756,8 +756,7 @@ async function getPdfModule(){
  return importPdfModule;
 }
 function splitPdfQuestions(pages){
- const all=pages.map(p=>({page:p.page,text:p.text.replace(/\r/g,'\n')}));
- const joined=all.map(p=>'\n[[PAGINA '+p.page+']]\n'+p.text).join('\n');
+ const joined=pages.map(p=>'\n[[PAGINA '+p.page+']]\n'+p.text.replace(/\r/g,'\n')).join('\n');
  const starts=[...joined.matchAll(/(?:^|\n)\s*(?:QUEST[AÃ]O\s*)?(\d{1,3})\s*[.)º°:-]\s+(?=\S)/gmi)];
  if(starts.length<2)return [];
  const out=[];
@@ -767,13 +766,21 @@ function splitPdfQuestions(pages){
   block=block.replace(/^\s*(?:QUEST[AÃ]O\s*)?\d{1,3}\s*[.)º°:-]\s*/i,'');
   const pageMatch=block.match(/\[\[PAGINA (\d+)\]\]/);
   block=block.replace(/\[\[PAGINA \d+\]\]/g,'').trim();
-  const altRegex=/(?:^|\n)\s*([A-E])\s*[).:-]\s*/gmi,alts=[...block.matchAll(altRegex)];
+  const lines=block.split('\n').map(x=>x.trim()).filter(Boolean);
+  const altRe=/^\s*(?:\(([A-E])\)|([A-E])\s*[).:-])\s*(.*)$/i;
+  const altIndexes=[];
+  lines.forEach((line,index)=>{const a=line.match(altRe);if(a)altIndexes.push({index,letter:(a[1]||a[2]).toUpperCase(),text:a[3]||''});});
   let statement=block,alternatives={};
-  if(alts.length>=4){
-   statement=block.slice(0,alts[0].index).trim();
-   alts.forEach((a,j)=>{const aStart=a.index+a[0].length,aEnd=j+1<alts.length?alts[j+1].index:block.length;const value=block.slice(aStart,aEnd).trim();if(value)alternatives[a[1].toUpperCase()]=value;});
+  if(altIndexes.length>=4){
+   statement=lines.slice(0,altIndexes[0].index).join('\n').trim();
+   altIndexes.forEach((a,j)=>{
+    const next=altIndexes[j+1]?.index??lines.length;
+    const continuation=lines.slice(a.index+1,next).join('\n');
+    const value=[a.text,continuation].filter(Boolean).join('\n').trim();
+    if(value)alternatives[a.letter]=value;
+   });
   }
-  if(statement.length>25)out.push({sequence_no:i+1,statement,alternatives,source_page:pageMatch?Number(pageMatch[1]):null});
+  if(statement.length>25)out.push({sequence_no:Number(m[1]),statement,alternatives,source_page:pageMatch?Number(pageMatch[1]):null});
  }
  return out;
 }
@@ -781,11 +788,25 @@ async function extractPdfQuestions(file){
  const pdfjs=await getPdfModule(),bytes=await file.arrayBuffer(),pdf=await pdfjs.getDocument({data:bytes}).promise,pages=[];
  for(let n=1;n<=pdf.numPages;n++){
   importMsg('Lendo página '+n+' de '+pdf.numPages+'...');
-  const page=await pdf.getPage(n),content=await page.getTextContent();
-  const lines=[];let currentY=null,current='';
-  for(const item of content.items){if(!item.str)continue;const y=Math.round(item.transform?.[5]||0);if(currentY!==null&&Math.abs(y-currentY)>3){if(current.trim())lines.push(current.trim());current='';}currentY=y;current+=(current?' ':'')+item.str;}
-  if(current.trim())lines.push(current.trim());
-  pages.push({page:n,text:lines.join('\n')});
+  const page=await pdf.getPage(n),content=await page.getTextContent(),viewport=page.getViewport({scale:1});
+  const rows=[];
+  for(const item of content.items){
+   if(!item.str||!item.str.trim())continue;
+   const x=Number(item.transform?.[4]||0),y=Number(item.transform?.[5]||0);
+   let row=rows.find(r=>Math.abs(r.y-y)<=3);
+   if(!row){row={y,items:[]};rows.push(row);}
+   row.items.push({x,text:item.str});
+  }
+  rows.sort((a,b)=>b.y-a.y);
+  const left=[],right=[],mid=viewport.width/2;
+  for(const row of rows){
+   row.items.sort((a,b)=>a.x-b.x);
+   const l=row.items.filter(i=>i.x<mid),r=row.items.filter(i=>i.x>=mid);
+   if(l.length)left.push(l.map(i=>i.text).join(' ').trim());
+   if(r.length)right.push(r.map(i=>i.text).join(' ').trim());
+  }
+  const text=(right.length?left.concat(right):left).filter(Boolean).join('\n');
+  pages.push({page:n,text});
  }
  return {pages,questions:splitPdfQuestions(pages),pageCount:pdf.numPages};
 }
@@ -809,7 +830,8 @@ window.loadImportBatches=loadImportBatches; // expõe o carregamento para a nave
 function renderImportBatch(batchId,allRows,batches){
  const host=$('import-batch-'+batchId);if(!host)return;
  const batch=batches.find(x=>x.id===batchId),rows=allRows.filter(x=>x.batch_id===batchId);
- host.innerHTML=rows.map(q=>'<article class="qitem" style="border-color:'+(q.status==='pending'?'#b78b35':'var(--line)')+'"><div class="row"><b class="grow">Questão '+q.sequence_no+'</b><span class="tag">'+esc(q.status)+'</span><span class="muted small">Página '+(q.source_page||'—')+'</span></div><label>Enunciado</label><textarea data-imp-statement="'+q.id+'">'+esc(q.statement||'')+'</textarea><div class="grid">'+['A','B','C','D','E'].map(k=>'<div><label>Alternativa '+k+'</label><textarea data-imp-alt="'+q.id+'" data-letter="'+k+'">'+esc(q.alternatives?.[k]||'')+'</textarea></div>').join('')+'</div><div class="grid"><div><label>Gabarito (não presumir)</label><select data-imp-key="'+q.id+'"><option value="">Não informado / revisar</option>'+['A','B','C','D','E'].map(k=>'<option value="'+k+'" '+(q.correct_answer===k?'selected':'')+'>'+k+'</option>').join('')+'</select></div><div><label>Disciplina</label><input data-imp-subject="'+q.id+'" value="'+esc(q.subject||'')+'" placeholder="Preencher na revisão"></div><div><label>Assunto</label><input data-imp-topic="'+q.id+'" value="'+esc(q.topic||'')+'" placeholder="Opcional"></div></div><label>Comentário / explicação (opcional)</label><textarea data-imp-explanation="'+q.id+'">'+esc(q.explanation||'')+'</textarea><div class="actions"><button type="button" data-imp-save="'+q.id+'" class="secondary">Salvar revisão</button><button type="button" data-imp-approve="'+q.id+'" '+(q.status!=='pending'?'disabled':'')+'>Aprovar e publicar</button><button type="button" data-imp-reject="'+q.id+'" class="danger" '+(q.status!=='pending'?'disabled':'')+'>Excluir do lote</button></div></article>').join('');
+ host.innerHTML=rows.map(q=>'<article class="qitem" style="border-color:'+(q.status==='pending'?'#b78b35':'var(--line)')+'"><div class="row"><b class="grow">Questão '+q.sequence_no+'</b><span class="tag">'+esc(q.status)+'</span><span class="muted small">Página '+(q.source_page||'—')+'</span></div><label>Enunciado</label><textarea data-imp-statement="'+q.id+'">'+esc(q.statement||'')+'</textarea><div class="grid">'+['A','B','C','D'].map(k=>'<div><label>Alternativa '+k+'</label><textarea data-imp-alt="'+q.id+'" data-letter="'+k+'">'+esc(q.alternatives?.[k]||'')+'</textarea></div>').join('')+'</div><div style="margin:8px 0"><label><input type="checkbox" data-imp-has-e="'+q.id+'" '+(q.alternatives?.E?'checked':'')+'> Esta questão tem alternativa E</label><div data-imp-e-wrap="'+q.id+'" style="display:'+(q.alternatives?.E?'block':'none')+';margin-top:6px"><label>Alternativa E</label><textarea data-imp-alt="'+q.id+'" data-letter="E">'+esc(q.alternatives?.E||'')+'</textarea></div></div><div class="grid"><div><label>Gabarito (não presumir)</label><select data-imp-key="'+q.id+'"><option value="">Não informado / revisar</option>'+['A','B','C','D','E'].map(k=>'<option value="'+k+'" '+(q.correct_answer===k?'selected':'')+'>'+k+'</option>').join('')+'</select></div><div><label>Disciplina</label><input data-imp-subject="'+q.id+'" value="'+esc(q.subject||'')+'" placeholder="Preencher na revisão"></div><div><label>Assunto</label><input data-imp-topic="'+q.id+'" value="'+esc(q.topic||'')+'" placeholder="Opcional"></div></div><label>Comentário / explicação (opcional)</label><textarea data-imp-explanation="'+q.id+'">'+esc(q.explanation||'')+'</textarea><div class="actions"><button type="button" data-imp-save="'+q.id+'" class="secondary">Salvar revisão</button><button type="button" data-imp-approve="'+q.id+'" '+(q.status!=='pending'?'disabled':'')+'>Aprovar e publicar</button><button type="button" data-imp-reject="'+q.id+'" class="danger" '+(q.status!=='pending'?'disabled':'')+'>Excluir do lote</button></div></article>').join('');
+ host.querySelectorAll('[data-imp-has-e]').forEach(box=>box.onchange=()=>{const wrap=host.querySelector('[data-imp-e-wrap="'+box.dataset.impHasE+'"]');if(wrap)wrap.style.display=box.checked?'block':'none';});
  host.querySelectorAll('[data-imp-save]').forEach(b=>b.onclick=()=>saveImportedQuestion(b.dataset.impSave));
  host.querySelectorAll('[data-imp-approve]').forEach(b=>b.onclick=()=>approveImportedQuestion(b.dataset.impApprove,batch));
  host.querySelectorAll('[data-imp-reject]').forEach(b=>b.onclick=()=>rejectImportedQuestion(b.dataset.impReject));
@@ -817,7 +839,7 @@ function renderImportBatch(batchId,allRows,batches){
 async function saveImportedQuestion(id){
  const get=(selector)=>document.querySelector(selector);
  const statement=get('[data-imp-statement="'+id+'"]').value,alternatives={};
- document.querySelectorAll('[data-imp-alt="'+id+'"]').forEach(el=>{if(el.value.trim())alternatives[el.dataset.letter]=el.value.trim();});
+ document.querySelectorAll('[data-imp-alt="'+id+'"]').forEach(el=>{if(el.dataset.letter!=='E'&&el.value.trim())alternatives[el.dataset.letter]=el.value.trim();});const hasE=document.querySelector('[data-imp-has-e="'+id+'"]')?.checked;if(hasE){const e=document.querySelector('[data-imp-alt="'+id+'"][data-letter="E"]')?.value.trim();if(e)alternatives.E=e;}
  const payload={statement,alternatives,correct_answer:get('[data-imp-key="'+id+'"]').value||null,subject:get('[data-imp-subject="'+id+'"]').value.trim()||null,topic:get('[data-imp-topic="'+id+'"]').value.trim()||null,explanation:get('[data-imp-explanation="'+id+'"]').value.trim()||null};
  const {error}=await db.from('exam_import_questions').update(payload).eq('id',id);if(error){importMsg('Erro ao salvar revisão: '+error.message);return;}importMsg('Revisão salva.');loadImportBatches();
 }
@@ -826,7 +848,7 @@ async function approveImportedQuestion(id,batch){
  const row=(await db.from('exam_import_questions').select('*').eq('id',id).single());
  if(row.error){importMsg('Erro ao abrir questão: '+row.error.message);return;}
  const draft=row.data,statement=get('[data-imp-statement="'+id+'"]').value,alternatives={};
- document.querySelectorAll('[data-imp-alt="'+id+'"]').forEach(el=>{if(el.value.trim())alternatives[el.dataset.letter]=el.value.trim();});
+ document.querySelectorAll('[data-imp-alt="'+id+'"]').forEach(el=>{if(el.dataset.letter!=='E'&&el.value.trim())alternatives[el.dataset.letter]=el.value.trim();});const hasE=document.querySelector('[data-imp-has-e="'+id+'"]')?.checked;if(hasE){const e=document.querySelector('[data-imp-alt="'+id+'"][data-letter="E"]')?.value.trim();if(e)alternatives.E=e;}
  const key=get('[data-imp-key="'+id+'"]').value,subject=get('[data-imp-subject="'+id+'"]').value.trim(),topic=get('[data-imp-topic="'+id+'"]').value.trim(),explanation=get('[data-imp-explanation="'+id+'"]').value.trim();
  if(!statement.trim()||Object.keys(alternatives).length<4||!subject||!key||!alternatives[key]){importMsg('Antes de aprovar, confira enunciado, pelo menos quatro alternativas, disciplina e gabarito. O sistema não inventa gabarito.');return;}
  const p={statement,alternatives,correct_answer:key,subject,topic:topic||null,explanation};
