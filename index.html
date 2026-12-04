@@ -825,9 +825,37 @@ async function loadImportBatches(){
  const counts={pending:rows.filter(x=>x.status==='pending').length,approved:rows.filter(x=>x.status==='approved').length,rejected:rows.filter(x=>x.status==='rejected').length};
  $('importBatchSummary').innerHTML=[['Lotes',batches?.length||0],['Pendentes',counts.pending],['Aprovadas',counts.approved],['Excluídas',counts.rejected]].map(([a,b])=>'<div class="dashboard-stat"><span>'+a+'</span><strong>'+b+'</strong></div>').join('');
  if(!batches?.length){host.innerHTML='<p class="muted small">Nenhum PDF importado ainda.</p>';return;}
- host.innerHTML=batches.map(b=>{const qs=rows.filter(q=>q.batch_id===b.id),pending=qs.filter(q=>q.status==='pending').length;return '<div class="qitem"><div class="row"><b class="grow">'+esc(b.original_filename||'Prova sem nome')+'</b><span class="tag">'+qs.length+' questão(ões)</span></div><div class="meta"><span>'+esc(b.board||'Banca não informada')+'</span><span>'+esc(b.exam_year||'Ano não informado')+'</span><span>'+pending+' pendente(s)</span><span>'+esc(b.status||'em revisão')+'</span></div><div class="actions"><button type="button" class="secondary" data-import-batch="'+b.id+'">Revisar questões</button><button type="button" class="secondary" data-import-download="'+b.id+'">Baixar PDF original</button></div><div id="import-batch-'+b.id+'" class="question-list" style="margin-top:10px"></div></div>';}).join('');
+ host.innerHTML=batches.map(b=>{const qs=rows.filter(q=>q.batch_id===b.id),pending=qs.filter(q=>q.status==='pending').length,approved=qs.filter(q=>q.status==='approved'||q.published_question_id).length;return '<div class="qitem"><div class="row"><b class="grow">'+esc(b.original_filename||'Prova sem nome')+'</b><span class="tag">'+qs.length+' questão(ões)</span></div><div class="meta"><span>'+esc(b.board||'Banca não informada')+'</span><span>'+esc(b.exam_year||'Ano não informado')+'</span><span>'+pending+' pendente(s)</span><span>'+esc(b.status||'em revisão')+'</span></div><div class="actions"><button type="button" class="secondary" data-import-batch="'+b.id+'">Revisar questões</button><button type="button" class="secondary" data-import-download="'+b.id+'">Baixar PDF original</button><button type="button" class="danger" data-import-delete="'+b.id+'" '+(approved?'disabled title="Este lote contém questões já publicadas e protegidas."':'')+'>Excluir lote</button></div>'+(approved?'<p class="muted small">'+approved+' questão(ões) publicada(s) protegida(s); este lote não pode ser excluído integralmente.</p>':'')+'<div id="import-batch-'+b.id+'" class="question-list" style="margin-top:10px"></div></div>';}).join('');
  host.querySelectorAll('[data-import-batch]').forEach(btn=>btn.onclick=()=>renderImportBatch(btn.dataset.importBatch,rows,batches));
  host.querySelectorAll('[data-import-download]').forEach(btn=>btn.onclick=async()=>{const b=batches.find(x=>x.id===btn.dataset.importDownload);if(!b?.original_file_path)return;const {data,error}=await db.storage.from(IMPORT_BUCKET).createSignedUrl(b.original_file_path,60);if(error){importMsg('Não foi possível gerar o link do PDF: '+error.message);return;}window.open(data.signedUrl,'_blank','noopener');});
+ host.querySelectorAll('[data-import-delete]').forEach(btn=>btn.onclick=()=>deleteImportBatch(btn.dataset.importDelete));
+}
+async function deleteImportBatch(batchId){
+ if(!state.isAdmin)return;
+ const batchResult=await db.from('exam_import_batches').select('id,original_filename,original_file_path').eq('id',batchId).single();
+ if(batchResult.error){importMsg('Não foi possível localizar o lote: '+batchResult.error.message);return;}
+ const batch=batchResult.data;
+ const questionResult=await db.from('exam_import_questions').select('id,status,published_question_id').eq('batch_id',batchId);
+ if(questionResult.error){importMsg('Não foi possível verificar as questões do lote: '+questionResult.error.message);return;}
+ const questions=questionResult.data||[];
+ const protectedCount=questions.filter(q=>q.status==='approved'||q.published_question_id).length;
+ if(protectedCount){
+  importMsg('Exclusão bloqueada: este lote contém '+protectedCount+' questão(ões) já publicada(s). Elas foram preservadas no banco principal.');
+  return;
+ }
+ const pendingCount=questions.filter(q=>q.status==='pending').length;
+ const rejectedCount=questions.filter(q=>q.status==='rejected').length;
+ const fileName=batch.original_filename||'PDF sem nome';
+ if(!confirm('Excluir definitivamente o lote "'+fileName+'"?\n\nSerão removidas '+questions.length+' questão(ões) de revisão ('+pendingCount+' pendente(s) e '+rejectedCount+' já excluída(s)) e o PDF original armazenado.\n\nQuestões publicadas no banco principal nunca são apagadas por esta ação.'))return;
+ const {error}=await db.from('exam_import_batches').delete().eq('id',batchId);
+ if(error){importMsg('Não foi possível excluir o lote: '+error.message);return;}
+ let storageWarning='';
+ if(batch.original_file_path){
+  const removed=await db.storage.from(IMPORT_BUCKET).remove([batch.original_file_path]);
+  if(removed.error)storageWarning=' O lote foi removido, mas não foi possível apagar o PDF original do armazenamento: '+removed.error.message;
+ }
+ importMsg('Lote "'+fileName+'" excluído com sucesso.'+storageWarning);
+ await loadImportBatches();
 }
 window.loadImportBatches=loadImportBatches; // expõe o carregamento para a navegação administrativa global.
 function renderImportBatch(batchId,allRows,batches){
@@ -897,7 +925,7 @@ db.auth.onAuthStateChange((event,session)=>{if(event==='PASSWORD_RECOVERY'){show
 // Exibe erros de links de recuperação expirados/inválidos retornados pelo Supabase.
 (()=>{const query=new URLSearchParams(window.location.search);const hash=new URLSearchParams(window.location.hash.replace(/^#/,'').replace(/^\?/,''));const error=query.get('error_description')||query.get('error')||query.get('error_code')||hash.get('error_description')||hash.get('error')||hash.get('error_code');if(error){const normalized=decodeURIComponent(String(error).replace(/\+/g,' '));$('recoveryMsg').textContent=/expired|invalid|otp_expired|access_denied/i.test(normalized)?'Este link de recuperação é inválido ou expirou. Solicite um novo link.':normalized;$('loginView').classList.remove('hidden');$('appView').classList.add('hidden');$('loginForm').classList.remove('hidden');$('recoveryRequestForm').classList.add('hidden');$('passwordRecoveryForm').classList.add('hidden');}})();
 // Atualização controlada: só exibe o aviso quando existe um Service Worker novo aguardando ativação.
-const APP_VERSION='2026.12.04.08';
+const APP_VERSION='2026.12.04.09';
 let pendingAppWorker=null;
 let appUpdateReloading=false;
 function showAppUpdate(worker){
