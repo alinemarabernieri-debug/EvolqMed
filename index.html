@@ -757,7 +757,7 @@ async function getPdfModule(){
 }
 function splitPdfQuestions(pages){
  const joined=pages.map(p=>'\n[[PAGINA '+p.page+']]\n'+p.text.replace(/\r/g,'\n')).join('\n');
- const starts=[...joined.matchAll(/(?:^|\n)\s*(?:QUEST[AÃ]O\s*)?(\d{1,3})\s*[.)º°:-]\s*(?=\S)/gmi)];
+ const starts=[...joined.matchAll(/(?:^|\n)\s*(?:QUEST[AÃ]O\s*(\d{1,3})\s*[.)º°:-]\s*|(\d{1,3})\s*[.)º°:-]\s+(?=\S))/gmi)];
  if(starts.length<2)return [];
  const out=[];
  for(let i=0;i<starts.length;i++){
@@ -780,7 +780,7 @@ function splitPdfQuestions(pages){
     if(value)alternatives[a.letter]=value;
    });
   }
-  if(statement.length>25)out.push({sequence_no:Number(m[1]),statement,alternatives,source_page:pageMatch?Number(pageMatch[1]):null});
+  if(statement.length>25)out.push({sequence_no:Number(m[1]||m[2]),statement,alternatives,source_page:pageMatch?Number(pageMatch[1]):null});
  }
  return out;
 }
