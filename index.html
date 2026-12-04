@@ -942,7 +942,7 @@ async function approveImportedQuestion(id,batch){
  const get=(selector)=>document.querySelector(selector),q={};
  const row=(await db.from('exam_import_questions').select('*').eq('id',id).single());
  if(row.error){importMsg('Erro ao abrir questão: '+row.error.message);return;}
- const draft=row.data;if(draft.status==='approved'||draft.published_question_id){importMsg('Esta questão já foi publicada. Não é possível publicá-la novamente.');return;}const draft=row.data,statement=get('[data-imp-statement="'+id+'"]').value,alternatives={};
+ const draft=row.data;if(draft.status==='approved'||draft.published_question_id){importMsg('Esta questão já foi publicada. Não é possível publicá-la novamente.');return;}const statement=get('[data-imp-statement="'+id+'"]').value,alternatives={};
  document.querySelectorAll('[data-imp-alt="'+id+'"]').forEach(el=>{if(el.dataset.letter!=='E'&&el.value.trim())alternatives[el.dataset.letter]=el.value.trim();});const hasE=document.querySelector('[data-imp-has-e="'+id+'"]')?.checked;if(hasE){const e=document.querySelector('[data-imp-alt="'+id+'"][data-letter="E"]')?.value.trim();if(e)alternatives.E=e;}
  const key=get('[data-imp-key="'+id+'"]').value,subject=get('[data-imp-subject="'+id+'"]').value.trim(),knowledgeType=get('[data-imp-knowledge="'+id+'"]').value.trim(),topic=get('[data-imp-topic="'+id+'"]').value.trim(),explanation=get('[data-imp-explanation="'+id+'"]').value.trim();
  if(!statement.trim()||Object.keys(alternatives).length<4||!subject||!knowledgeType||!key||!alternatives[key]){importMsg('Antes de aprovar, confira enunciado, pelo menos quatro alternativas, disciplina, tipo de conhecimento e gabarito. O sistema não inventa gabarito.');return;}
