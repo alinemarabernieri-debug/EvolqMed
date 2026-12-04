@@ -672,6 +672,7 @@ function updateQuestionFormFields(){
  ['board','exam','job'].forEach(key=>{
   const wrap=document.querySelector('[data-qfield="'+key+'"]'),input=$(key==='board'?'qBoard':key==='exam'?'qExam':'qJob'),label=wrap.querySelector('label'),item=cfg[key]||{};
   wrap.classList.toggle('hidden',!!item.hidden);
+  if(item.hidden)input.value='';
   if(item.label)label.textContent=item.label;
   if(item.placeholder)input.placeholder=item.placeholder;
  });
