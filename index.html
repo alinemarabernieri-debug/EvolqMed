@@ -367,7 +367,7 @@ label,.muted,.dashboard-note{color:#c0c9bf!important}
           <button type="button" data-admin-section="adminUsers">Usuários e permissões</button>
           <button type="button" data-admin-section="adminNewQuestion">Cadastrar questão</button>
           <button type="button" data-admin-section="adminQuestionList">Questões cadastradas</button>
-          <button type="button" data-admin-section="adminBackup">Backup e restauração</button>
+          <button type="button" data-admin-section="adminImport">Importar provas (PDF)</button><button type="button" data-admin-section="adminBackup">Backup e restauração</button>
         </div>
         <section id="adminStats" class="admin-section card">
           <div class="row"><h3 class="grow">Estatísticas gerais</h3><button type="button" id="refreshGlobalStats" class="secondary">Atualizar</button></div>
@@ -404,6 +404,23 @@ label,.muted,.dashboard-note{color:#c0c9bf!important}
           <div class="row" style="margin-top:12px"><span id="adminCount" class="muted small"></span><button type="button" id="clearAdminFilters" class="secondary right">Limpar filtros</button></div>
         </div>
         <div id="adminQuestions" class="question-list"></div>
+        </section>
+        <section id="adminImport" class="admin-section card hidden">
+          <h3>Central de importação e revisão de provas</h3>
+          <p class="muted small">Envie uma prova em PDF. A extração é feita no navegador; cada questão fica em rascunho até sua aprovação individual. O PDF original é preservado no armazenamento do projeto.</p>
+          <div class="grid">
+            <div><label for="importArea">Área de preparação</label><select id="importArea"><option value="residencia">Residência Médica</option><option value="revalida">Revalida</option><option value="concursos_medicos">Concursos Médicos</option><option value="medico_legista">Médico Legista</option><option value="pericia_medica">Perícia Médica</option></select></div>
+            <div><label for="importYear">Ano da prova</label><input id="importYear" type="number" min="1900" max="2100" placeholder="Ex.: 2026"></div>
+            <div><label for="importBoard">Banca</label><input id="importBoard" placeholder="Ex.: Instituto Legalle"></div>
+            <div><label for="importExam">Nome da prova / concurso</label><input id="importExam" placeholder="Ex.: Concurso Médico - Município"></div>
+            <div><label for="importJob">Cargo / programa</label><input id="importJob" placeholder="Opcional"></div>
+            <div><label for="importPart">Tipo de conhecimento</label><input id="importPart" placeholder="Ex.: Conhecimentos específicos"></div>
+          </div>
+          <label for="importPdf">Arquivo da prova (PDF)</label><input id="importPdf" type="file" accept="application/pdf,.pdf">
+          <div class="actions"><button type="button" id="startPdfImport">Extrair questões do PDF</button><button type="button" id="refreshImportBatches" class="secondary">Atualizar lotes</button></div>
+          <p id="importStatus" class="small muted" aria-live="polite"></p>
+          <div id="importBatchSummary" class="dashboard-stats"></div>
+          <div id="importReviewList" class="question-list"><p class="muted small">Os lotes importados aparecerão aqui.</p></div>
         </section>
         <section id="adminBackup" class="admin-section card hidden">
           <h3>Backup e restauração</h3><p class="muted small">Backup completo dos dados do aplicativo: questões, gabaritos, respostas, perfis e papéis de usuário. A restauração é feita por uma função administrativa do banco. Senhas não podem ser exportadas.</p><div class="actions"><button id="exportBackup">Baixar backup completo JSON</button><button id="importBackupBtn" class="secondary">Restaurar backup completo</button><input id="importBackupFile" class="hidden-file" type="file" accept="application/json,.json"></div><p id="backupMsg" class="small muted"></p><div class="notice small">Importante: a restauração recupera registros vinculados a contas que já existam no projeto de destino. As senhas e contas de autenticação não são exportadas pelo backup. Guarde também uma cópia do código do aplicativo e do SQL de configuração.</div>
@@ -489,7 +506,7 @@ function richEditorToolbarSetup(){document.querySelectorAll('[data-editor-toolba
 
 richEditorToolbarSetup();
 function setTab(tab){state.tab=tab;document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));['home','study','performance','profile','admin','sim'].forEach(x=>{const panel=$(x+'Panel');if(panel)panel.classList.toggle('hidden',x!==tab)});if(tab==='home')renderDashboard();if(tab==='performance')renderPerformance();if(tab==='profile')loadProfile();if(tab==='admin'){renderAdminList();if(state.isAdmin)loadGlobalStats();}}
-function setAdminSection(section){document.querySelectorAll('[data-admin-section]').forEach(b=>b.classList.toggle('active',b.dataset.adminSection===section));document.querySelectorAll('.admin-section').forEach(el=>el.classList.toggle('hidden',el.id!==section));if(section==='adminStats'&&state.isAdmin)loadGlobalStats();if(section==='adminUsers'&&state.isAdmin){loadUserManagement();loadAreaPublicationManagement();loadAreaAccessManagement();}if(section==='adminQuestionList')renderAdminList();}
+function setAdminSection(section){document.querySelectorAll('[data-admin-section]').forEach(b=>b.classList.toggle('active',b.dataset.adminSection===section));document.querySelectorAll('.admin-section').forEach(el=>el.classList.toggle('hidden',el.id!==section));if(section==='adminStats'&&state.isAdmin)loadGlobalStats();if(section==='adminUsers'&&state.isAdmin){loadUserManagement();loadAreaPublicationManagement();loadAreaAccessManagement();}if(section==='adminImport'&&state.isAdmin){window.loadImportBatches?.();}if(section==='adminQuestionList')renderAdminList();}
 document.querySelectorAll('[data-admin-section]').forEach(b=>b.addEventListener('click',()=>setAdminSection(b.dataset.adminSection)));
 document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>setTab(b.dataset.tab)));
 $('userLabel').onclick=()=>setTab('profile');
@@ -728,7 +745,125 @@ function showLoginForm(){ $('recoveryRequestForm').classList.add('hidden');$('pa
 function showNewPasswordForm(){ $('loginView').classList.remove('hidden');$('appView').classList.add('hidden');$('loginForm').classList.add('hidden');$('recoveryRequestForm').classList.add('hidden');$('passwordRecoveryForm').classList.remove('hidden');$('loginMsg').textContent='';$('recoveryMsg').textContent='Link validado. Cadastre sua nova senha.'; }
 $('forgotPasswordBtn').onclick=showRecoveryRequest;
 $('cancelRecoveryBtn').onclick=showLoginForm;
-$('loginForm').onsubmit=async e=>{e.preventDefault();msg('loginMsg','Entrando...');const {error}=await db.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});if(error){msg('loginMsg','Não foi possível entrar: '+error.message);return;}await loadApp();};
+$('loginForm').onsubmit=async e=>{e.preventDefault();msg('loginMsg','Entrando...');const {error}=await db.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});if(error){msg('loginMsg','Não foi possível entrar: '+error.message);return;}
+/* Central de importação de provas: extração local e aprovação humana antes da publicação. */
+const IMPORT_BUCKET='exam-imports';
+let importPdfModule=null;
+function importMsg(message){const el=$('importStatus');if(el)el.textContent=message||'';}
+async function getPdfModule(){
+ if(importPdfModule)return importPdfModule;
+ importPdfModule=await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs');
+ importPdfModule.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
+ return importPdfModule;
+}
+function splitPdfQuestions(pages){
+ const all=pages.map(p=>({page:p.page,text:p.text.replace(/\r/g,'\n')}));
+ const joined=all.map(p=>'\n[[PAGINA '+p.page+']]\n'+p.text).join('\n');
+ const starts=[...joined.matchAll(/(?:^|\n)\s*(?:QUEST[AÃ]O\s*)?(\d{1,3})\s*[.)º°:-]\s+(?=\S)/gmi)];
+ if(starts.length<2)return [];
+ const out=[];
+ for(let i=0;i<starts.length;i++){
+  const m=starts[i],start=m.index+(m[0].startsWith('\n')?1:0),end=i+1<starts.length?starts[i+1].index:joined.length;
+  let block=joined.slice(start,end).trim();
+  block=block.replace(/^\s*(?:QUEST[AÃ]O\s*)?\d{1,3}\s*[.)º°:-]\s*/i,'');
+  const pageMatch=block.match(/\[\[PAGINA (\d+)\]\]/);
+  block=block.replace(/\[\[PAGINA \d+\]\]/g,'').trim();
+  const altRegex=/(?:^|\n)\s*([A-E])\s*[).:-]\s*/gmi,alts=[...block.matchAll(altRegex)];
+  let statement=block,alternatives={};
+  if(alts.length>=4){
+   statement=block.slice(0,alts[0].index).trim();
+   alts.forEach((a,j)=>{const aStart=a.index+a[0].length,aEnd=j+1<alts.length?alts[j+1].index:block.length;const value=block.slice(aStart,aEnd).trim();if(value)alternatives[a[1].toUpperCase()]=value;});
+  }
+  if(statement.length>25)out.push({sequence_no:i+1,statement,alternatives,source_page:pageMatch?Number(pageMatch[1]):null});
+ }
+ return out;
+}
+async function extractPdfQuestions(file){
+ const pdfjs=await getPdfModule(),bytes=await file.arrayBuffer(),pdf=await pdfjs.getDocument({data:bytes}).promise,pages=[];
+ for(let n=1;n<=pdf.numPages;n++){
+  importMsg('Lendo página '+n+' de '+pdf.numPages+'...');
+  const page=await pdf.getPage(n),content=await page.getTextContent();
+  const lines=[];let currentY=null,current='';
+  for(const item of content.items){if(!item.str)continue;const y=Math.round(item.transform?.[5]||0);if(currentY!==null&&Math.abs(y-currentY)>3){if(current.trim())lines.push(current.trim());current='';}currentY=y;current+=(current?' ':'')+item.str;}
+  if(current.trim())lines.push(current.trim());
+  pages.push({page:n,text:lines.join('\n')});
+ }
+ return {pages,questions:splitPdfQuestions(pages),pageCount:pdf.numPages};
+}
+async function loadImportBatches(){
+ if(!state.isAdmin)return;
+ const host=$('importReviewList');if(!host)return;
+ host.innerHTML='<p class="muted small">Carregando lotes...</p>';
+ const {data:batches,error}=await db.from('exam_import_batches').select('*').order('created_at',{ascending:false});
+ if(error){host.innerHTML='<div class="notice">A Central ainda precisa da migração SQL. Execute o arquivo supabase/exam_import_migration.sql no SQL Editor do Supabase. Detalhe: '+esc(error.message)+'</div>';return;}
+ const ids=(batches||[]).map(x=>x.id);
+ let rows=[];
+ if(ids.length){const r=await db.from('exam_import_questions').select('*').in('batch_id',ids).order('sequence_no');if(r.error){host.innerHTML='<div class="notice">Erro ao carregar questões importadas: '+esc(r.error.message)+'</div>';return;}rows=r.data||[];}
+ const counts={pending:rows.filter(x=>x.status==='pending').length,approved:rows.filter(x=>x.status==='approved').length,rejected:rows.filter(x=>x.status==='rejected').length};
+ $('importBatchSummary').innerHTML=[['Lotes',batches?.length||0],['Pendentes',counts.pending],['Aprovadas',counts.approved],['Excluídas',counts.rejected]].map(([a,b])=>'<div class="dashboard-stat"><span>'+a+'</span><strong>'+b+'</strong></div>').join('');
+ if(!batches?.length){host.innerHTML='<p class="muted small">Nenhum PDF importado ainda.</p>';return;}
+ host.innerHTML=batches.map(b=>{const qs=rows.filter(q=>q.batch_id===b.id),pending=qs.filter(q=>q.status==='pending').length;return '<div class="qitem"><div class="row"><b class="grow">'+esc(b.original_filename||'Prova sem nome')+'</b><span class="tag">'+qs.length+' questão(ões)</span></div><div class="meta"><span>'+esc(b.board||'Banca não informada')+'</span><span>'+esc(b.exam_year||'Ano não informado')+'</span><span>'+pending+' pendente(s)</span><span>'+esc(b.status||'em revisão')+'</span></div><div class="actions"><button type="button" class="secondary" data-import-batch="'+b.id+'">Revisar questões</button><button type="button" class="secondary" data-import-download="'+b.id+'">Baixar PDF original</button></div><div id="import-batch-'+b.id+'" class="question-list" style="margin-top:10px"></div></div>';}).join('');
+ host.querySelectorAll('[data-import-batch]').forEach(btn=>btn.onclick=()=>renderImportBatch(btn.dataset.importBatch,rows,batches));
+ host.querySelectorAll('[data-import-download]').forEach(btn=>btn.onclick=async()=>{const b=batches.find(x=>x.id===btn.dataset.importDownload);if(!b?.original_file_path)return;const {data,error}=await db.storage.from(IMPORT_BUCKET).createSignedUrl(b.original_file_path,60);if(error){importMsg('Não foi possível gerar o link do PDF: '+error.message);return;}window.open(data.signedUrl,'_blank','noopener');});
+}
+window.loadImportBatches=loadImportBatches; // expõe o carregamento para a navegação administrativa global.
+function renderImportBatch(batchId,allRows,batches){
+ const host=$('import-batch-'+batchId);if(!host)return;
+ const batch=batches.find(x=>x.id===batchId),rows=allRows.filter(x=>x.batch_id===batchId);
+ host.innerHTML=rows.map(q=>'<article class="qitem" style="border-color:'+(q.status==='pending'?'#b78b35':'var(--line)')+'"><div class="row"><b class="grow">Questão '+q.sequence_no+'</b><span class="tag">'+esc(q.status)+'</span><span class="muted small">Página '+(q.source_page||'—')+'</span></div><label>Enunciado</label><textarea data-imp-statement="'+q.id+'">'+esc(q.statement||'')+'</textarea><div class="grid">'+['A','B','C','D','E'].map(k=>'<div><label>Alternativa '+k+'</label><textarea data-imp-alt="'+q.id+'" data-letter="'+k+'">'+esc(q.alternatives?.[k]||'')+'</textarea></div>').join('')+'</div><div class="grid"><div><label>Gabarito (não presumir)</label><select data-imp-key="'+q.id+'"><option value="">Não informado / revisar</option>'+['A','B','C','D','E'].map(k=>'<option value="'+k+'" '+(q.correct_answer===k?'selected':'')+'>'+k+'</option>').join('')+'</select></div><div><label>Disciplina</label><input data-imp-subject="'+q.id+'" value="'+esc(q.subject||'')+'" placeholder="Preencher na revisão"></div><div><label>Assunto</label><input data-imp-topic="'+q.id+'" value="'+esc(q.topic||'')+'" placeholder="Opcional"></div></div><label>Comentário / explicação (opcional)</label><textarea data-imp-explanation="'+q.id+'">'+esc(q.explanation||'')+'</textarea><div class="actions"><button type="button" data-imp-save="'+q.id+'" class="secondary">Salvar revisão</button><button type="button" data-imp-approve="'+q.id+'" '+(q.status!=='pending'?'disabled':'')+'>Aprovar e publicar</button><button type="button" data-imp-reject="'+q.id+'" class="danger" '+(q.status!=='pending'?'disabled':'')+'>Excluir do lote</button></div></article>').join('');
+ host.querySelectorAll('[data-imp-save]').forEach(b=>b.onclick=()=>saveImportedQuestion(b.dataset.impSave));
+ host.querySelectorAll('[data-imp-approve]').forEach(b=>b.onclick=()=>approveImportedQuestion(b.dataset.impApprove,batch));
+ host.querySelectorAll('[data-imp-reject]').forEach(b=>b.onclick=()=>rejectImportedQuestion(b.dataset.impReject));
+}
+async function saveImportedQuestion(id){
+ const get=(selector)=>document.querySelector(selector);
+ const statement=get('[data-imp-statement="'+id+'"]').value,alternatives={};
+ document.querySelectorAll('[data-imp-alt="'+id+'"]').forEach(el=>{if(el.value.trim())alternatives[el.dataset.letter]=el.value.trim();});
+ const payload={statement,alternatives,correct_answer:get('[data-imp-key="'+id+'"]').value||null,subject:get('[data-imp-subject="'+id+'"]').value.trim()||null,topic:get('[data-imp-topic="'+id+'"]').value.trim()||null,explanation:get('[data-imp-explanation="'+id+'"]').value.trim()||null};
+ const {error}=await db.from('exam_import_questions').update(payload).eq('id',id);if(error){importMsg('Erro ao salvar revisão: '+error.message);return;}importMsg('Revisão salva.');loadImportBatches();
+}
+async function approveImportedQuestion(id,batch){
+ const get=(selector)=>document.querySelector(selector),q={};
+ const row=(await db.from('exam_import_questions').select('*').eq('id',id).single());
+ if(row.error){importMsg('Erro ao abrir questão: '+row.error.message);return;}
+ const draft=row.data,statement=get('[data-imp-statement="'+id+'"]').value,alternatives={};
+ document.querySelectorAll('[data-imp-alt="'+id+'"]').forEach(el=>{if(el.value.trim())alternatives[el.dataset.letter]=el.value.trim();});
+ const key=get('[data-imp-key="'+id+'"]').value,subject=get('[data-imp-subject="'+id+'"]').value.trim(),topic=get('[data-imp-topic="'+id+'"]').value.trim(),explanation=get('[data-imp-explanation="'+id+'"]').value.trim();
+ if(!statement.trim()||Object.keys(alternatives).length<4||!subject||!key||!alternatives[key]){importMsg('Antes de aprovar, confira enunciado, pelo menos quatro alternativas, disciplina e gabarito. O sistema não inventa gabarito.');return;}
+ const p={statement,alternatives,correct_answer:key,subject,topic:topic||null,explanation};
+ const saved=await db.from('exam_import_questions').update(p).eq('id',id);if(saved.error){importMsg('Erro ao salvar revisão: '+saved.error.message);return;}
+ const question={preparation_area:batch.preparation_area,exam_year:batch.exam_year,board:batch.board,exam_name:batch.exam_name,job_title:batch.job_title,exam_part:batch.exam_part,subject,topic:topic||null,statement,alternatives};
+ const ins=await db.from('questions').insert(question).select('id').single();if(ins.error){importMsg('Não foi possível publicar: '+ins.error.message);return;}
+ const k=await db.from('question_keys').insert({question_id:ins.data.id,correct_answer:key,explanation,updated_at:new Date().toISOString()});
+ if(k.error){await db.from('questions').delete().eq('id',ins.data.id);importMsg('Falha ao salvar gabarito; a questão não foi publicada. '+k.error.message);return;}
+ const upd=await db.from('exam_import_questions').update({status:'approved',published_question_id:ins.data.id}).eq('id',id);
+ if(upd.error){importMsg('Questão publicada, mas não foi possível marcar o rascunho como aprovado: '+upd.error.message);return;}
+ importMsg('Questão '+draft.sequence_no+' aprovada e publicada.');await loadQuestions();applyFilters();renderAdminList();loadImportBatches();
+}
+async function rejectImportedQuestion(id){
+ if(!confirm('Excluir esta questão do lote de importação?'))return;
+ const {error}=await db.from('exam_import_questions').update({status:'rejected'}).eq('id',id);if(error){importMsg('Erro ao excluir questão: '+error.message);return;}importMsg('Questão excluída do lote.');loadImportBatches();
+}
+$('startPdfImport')?.addEventListener('click',async()=>{
+ if(!state.isAdmin)return;const file=$('importPdf').files?.[0];if(!file){importMsg('Selecione um arquivo PDF.');return;}if(file.type!=='application/pdf'&&!file.name.toLowerCase().endsWith('.pdf')){importMsg('O arquivo precisa ser PDF.');return;}
+ const btn=$('startPdfImport');btn.disabled=true;
+ try{
+  importMsg('Preparando extração do PDF...');const parsed=await extractPdfQuestions(file);
+  if(!parsed.questions.length){importMsg('Não identifiquei automaticamente os inícios das questões. O PDF pode ser escaneado ou usar numeração diferente; será necessário OCR ou ajuste do padrão. Nenhuma questão foi salva.');return;}
+  importMsg(parsed.questions.length+' questões identificadas. Enviando PDF original e criando lote...');
+  const meta={preparation_area:$('importArea').value,exam_year:$('importYear').value?Number($('importYear').value):null,board:$('importBoard').value.trim()||null,exam_name:$('importExam').value.trim()||null,job_title:$('importJob').value.trim()||null,exam_part:$('importArea').value==='concursos_medicos'?($('importPart').value.trim()||null):null};
+  const safeName=file.name.normalize('NFKD').replace(/[^a-zA-Z0-9._-]+/g,'_').slice(-100),path=state.user.id+'/'+Date.now()+'-'+safeName;
+  const upload=await db.storage.from(IMPORT_BUCKET).upload(path,file,{contentType:'application/pdf',upsert:false});if(upload.error)throw new Error('Falha ao armazenar PDF original: '+upload.error.message);
+  const batch=await db.from('exam_import_batches').insert({...meta,original_filename:file.name,original_file_path:path,page_count:parsed.pageCount,total_questions:parsed.questions.length,status:'pending'}).select('id').single();
+  if(batch.error)throw new Error('Falha ao criar lote: '+batch.error.message);
+  const payload=parsed.questions.map(q=>({...q,batch_id:batch.data.id,status:'pending'}));
+  for(let i=0;i<payload.length;i+=100){const ins=await db.from('exam_import_questions').insert(payload.slice(i,i+100));if(ins.error)throw new Error('Lote criado, mas houve erro ao salvar questões: '+ins.error.message);}
+  importMsg('Importação concluída: '+payload.length+' questões em rascunho. Revise e aprove individualmente.');$('importPdf').value='';await loadImportBatches();
+ }catch(error){console.error(error);importMsg('Não foi possível importar: '+(error.message||error));}finally{btn.disabled=false;}
+});
+$('refreshImportBatches')?.addEventListener('click',loadImportBatches);
+
+loadApp();};
 $('recoveryRequestForm').onsubmit=async e=>{e.preventDefault();const email=$('recoveryEmail').value.trim();if(!email){$('recoveryMsg').textContent='Informe o e-mail cadastrado.';return;}const btn=$('recoveryRequestForm').querySelector('button[type="submit"]');btn.disabled=true;$('recoveryMsg').textContent='Enviando solicitação...';try{const redirectTo=window.location.origin+window.location.pathname;const {error}=await db.auth.resetPasswordForEmail(email,{redirectTo});if(error)throw error;$('recoveryMsg').textContent='Se este e-mail estiver cadastrado, você receberá uma mensagem com o link de recuperação. Verifique também a caixa de spam.';}catch(error){$('recoveryMsg').textContent='Não foi possível enviar o link: '+(error.message||'erro inesperado')+'. Tente novamente mais tarde.';}finally{btn.disabled=false;}};
 $('passwordRecoveryForm').onsubmit=async e=>{e.preventDefault();const pass=$('recoveryNewPassword').value,confirm=$('recoveryConfirmPassword').value;if(pass.length<6){$('recoveryMsg').textContent='A senha deve ter pelo menos 6 caracteres.';return;}if(pass!==confirm){$('recoveryMsg').textContent='As senhas não coincidem.';return;}const btn=$('passwordRecoveryForm').querySelector('button[type="submit"]');btn.disabled=true;$('recoveryMsg').textContent='Atualizando senha...';try{const {error}=await db.auth.updateUser({password:pass});if(error)throw error;await db.auth.signOut();history.replaceState({},document.title,window.location.pathname);showLoginForm();$('loginMsg').textContent='Senha alterada com sucesso. Entre com sua nova senha.';}catch(error){$('recoveryMsg').textContent='Não foi possível atualizar a senha: '+(error.message||'link inválido ou expirado')+'. Solicite um novo link de recuperação.';}finally{btn.disabled=false;}};
 $('logoutBtn').onclick=async()=>{await db.auth.signOut();state.user=null;await loadApp();};
@@ -736,7 +871,7 @@ db.auth.onAuthStateChange((event,session)=>{if(event==='PASSWORD_RECOVERY'){show
 // Exibe erros de links de recuperação expirados/inválidos retornados pelo Supabase.
 (()=>{const query=new URLSearchParams(window.location.search);const hash=new URLSearchParams(window.location.hash.replace(/^#/,'').replace(/^\?/,''));const error=query.get('error_description')||query.get('error')||query.get('error_code')||hash.get('error_description')||hash.get('error')||hash.get('error_code');if(error){const normalized=decodeURIComponent(String(error).replace(/\+/g,' '));$('recoveryMsg').textContent=/expired|invalid|otp_expired|access_denied/i.test(normalized)?'Este link de recuperação é inválido ou expirou. Solicite um novo link.':normalized;$('loginView').classList.remove('hidden');$('appView').classList.add('hidden');$('loginForm').classList.remove('hidden');$('recoveryRequestForm').classList.add('hidden');$('passwordRecoveryForm').classList.add('hidden');}})();
 // Atualização controlada: só exibe o aviso quando existe um Service Worker novo aguardando ativação.
-const APP_VERSION='2026.12.04.07';
+const APP_VERSION='2026.12.04.08';
 let pendingAppWorker=null;
 let appUpdateReloading=false;
 function showAppUpdate(worker){
