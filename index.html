@@ -357,8 +357,21 @@ label,.muted,.dashboard-note{color:#c0c9bf!important}
         <div class="card">
           <h3>Resumo da conta</h3><div id="profileSummary" class="muted small">Carregando...</div>
         </div>
+        <div class="card" id="profileProgressManager">
+          <h3>Gerenciar progresso</h3>
+          <p class="muted small">Zere seu histórico de respostas por área de preparação. As questões compartilhadas, os comentários e as questões favoritas não serão apagados.</p>
+          <div class="question-list">
+            <div class="qitem"><div class="row" style="justify-content:space-between;gap:10px"><b>Residência Médica</b><button type="button" class="danger small" data-reset-progress-area="residencia">Zerar progresso</button></div></div>
+            <div class="qitem"><div class="row" style="justify-content:space-between;gap:10px"><b>Revalida</b><button type="button" class="danger small" data-reset-progress-area="revalida">Zerar progresso</button></div></div>
+            <div class="qitem"><div class="row" style="justify-content:space-between;gap:10px"><b>Concursos Médicos</b><button type="button" class="danger small" data-reset-progress-area="concursos_medicos">Zerar progresso</button></div></div>
+            <div class="qitem"><div class="row" style="justify-content:space-between;gap:10px"><b>Médico Legista</b><button type="button" class="danger small" data-reset-progress-area="medico_legista">Zerar progresso</button></div></div>
+            <div class="qitem"><div class="row" style="justify-content:space-between;gap:10px"><b>Perícia Médica</b><button type="button" class="danger small" data-reset-progress-area="pericia_medica">Zerar progresso</button></div></div>
+          </div>
+          <div class="actions"><button type="button" class="danger" id="resetAllProgress">Zerar todo o progresso</button></div>
+          <p id="profileResetMsg" class="small muted" aria-live="polite"></p>
+        </div>
       </div>
-      <div id="performancePanel" class="hidden"><h2 class="section-title">Meu desempenho</h2><div id="performanceContent"></div><div class="actions"><button id="resetAll" class="danger">Apagar meu histórico</button><button id="resetSubject" class="secondary">Apagar histórico da disciplina selecionada</button></div><p class="muted small">Isso apaga somente suas respostas e estatísticas. As questões compartilhadas e os comentários permanecem.</p></div>
+      <div id="performancePanel" class="hidden"><h2 class="section-title">Meu desempenho</h2><div id="performanceContent"></div></div>
       <div id="adminPanel" class="hidden">
         <h2 class="section-title">Painel do administrador</h2>
         <p class="muted small">Escolha uma área para administrar o banco. Cada função fica separada para facilitar a navegação.</p>
@@ -644,8 +657,33 @@ $('passwordForm').onsubmit=async e=>{
   $('passwordForm').reset();msg('passwordMsg','Senha alterada com sucesso.');
 };
 function renderPerformance(){const groups={};state.answers.forEach(a=>{const q=state.questions.find(q=>q.id===a.question_id);const s=q?.subject||'Sem disciplina';groups[s]??={total:0,correct:0};groups[s].total++;if(a.is_correct)groups[s].correct++;});$('performanceContent').innerHTML=`<p>Você respondeu <b>${state.answers.length}</b> de <b>${state.questions.length}</b> questões disponíveis.</p><div class="question-list">${Object.entries(groups).sort().map(([s,v])=>`<div class="qitem"><b>${esc(s)}</b><span class="muted small">${v.total} respondidas · ${v.correct} acertos · ${v.total-v.correct} erros · ${Math.round(v.correct/v.total*100)}% de aproveitamento</span></div>`).join('')||'<p class="muted">Você ainda não respondeu questões.</p>'}</div>`;}
-$('resetAll').onclick=async()=>{if(!confirm('Apagar todas as suas respostas e estatísticas? As questões compartilhadas não serão apagadas.'))return;const {error}=await db.from('answers').delete().eq('user_id',state.user.id);if(error){alert(error.message);return;}await loadAnswers();renderStats();renderDashboard();renderPerformance();applyFilters();};
-$('resetSubject').onclick=async()=>{const subject=$('fSubject').value;if(!subject){alert('Primeiro selecione uma disciplina no filtro da aba Estudar.');return;}if(!confirm(`Apagar seu histórico de ${subject}?`))return;const ids=state.questions.filter(q=>q.subject===subject).map(q=>q.id);if(!ids.length)return;const {error}=await db.from('answers').delete().eq('user_id',state.user.id).in('question_id',ids);if(error){alert(error.message);return;}await loadAnswers();renderStats();renderDashboard();renderPerformance();applyFilters();};
+async function resetUserProgress(areaKey){
+ if(!state.user)return;
+ const labels={residencia:'Residência Médica',revalida:'Revalida',concursos_medicos:'Concursos Médicos',medico_legista:'Médico Legista',pericia_medica:'Perícia Médica'};
+ const label=areaKey?labels[areaKey]:'todas as áreas';
+ const questionIds=areaKey
+  ? state.questions.filter(q=>canonicalAreaKey(q.preparation_area||'medico_legista')===areaKey).map(q=>q.id)
+  : state.questions.map(q=>q.id);
+ const relevantAnswers=areaKey?state.answers.filter(a=>questionIds.includes(a.question_id)):state.answers;
+ if(!relevantAnswers.length){msg('profileResetMsg','Não há respostas registradas em '+label+'.');return;}
+ if(!confirm('Zerar o progresso de '+label+'?\\n\\nSerão apagadas '+relevantAnswers.length+' resposta(s) e suas estatísticas individuais. As questões do banco, comentários, outras áreas e favoritas serão preservados. Esta ação não pode ser desfeita.'))return;
+ const status=$('profileResetMsg');if(status)status.textContent='Zerando progresso...';
+ let error=null;
+ if(!areaKey){
+  const result=await db.from('answers').delete().eq('user_id',state.user.id);
+  error=result.error;
+ }else{
+  for(let i=0;i<questionIds.length;i+=150){
+   const result=await db.from('answers').delete().eq('user_id',state.user.id).in('question_id',questionIds.slice(i,i+150));
+   if(result.error){error=result.error;break;}
+  }
+ }
+ if(error){msg('profileResetMsg','Não foi possível zerar o progresso: '+error.message);return;}
+ await loadAnswers();renderStats();renderDashboard();renderPerformance();applyFilters();await loadProfile();
+ msg('profileResetMsg','Progresso de '+label+' zerado com sucesso.');
+}
+document.querySelectorAll('[data-reset-progress-area]').forEach(btn=>btn.onclick=()=>resetUserProgress(btn.dataset.resetProgressArea));
+$('resetAllProgress').onclick=()=>resetUserProgress(null);
 
 async function loadGlobalStats(){
  const host=$('globalStats');host.innerHTML='<p class="muted small">Carregando...</p>';
@@ -925,7 +963,7 @@ db.auth.onAuthStateChange((event,session)=>{if(event==='PASSWORD_RECOVERY'){show
 // Exibe erros de links de recuperação expirados/inválidos retornados pelo Supabase.
 (()=>{const query=new URLSearchParams(window.location.search);const hash=new URLSearchParams(window.location.hash.replace(/^#/,'').replace(/^\?/,''));const error=query.get('error_description')||query.get('error')||query.get('error_code')||hash.get('error_description')||hash.get('error')||hash.get('error_code');if(error){const normalized=decodeURIComponent(String(error).replace(/\+/g,' '));$('recoveryMsg').textContent=/expired|invalid|otp_expired|access_denied/i.test(normalized)?'Este link de recuperação é inválido ou expirou. Solicite um novo link.':normalized;$('loginView').classList.remove('hidden');$('appView').classList.add('hidden');$('loginForm').classList.remove('hidden');$('recoveryRequestForm').classList.add('hidden');$('passwordRecoveryForm').classList.add('hidden');}})();
 // Atualização controlada: só exibe o aviso quando existe um Service Worker novo aguardando ativação.
-const APP_VERSION='2026.12.04.09';
+const APP_VERSION='2026.12.04.10';
 let pendingAppWorker=null;
 let appUpdateReloading=false;
 function showAppUpdate(worker){
