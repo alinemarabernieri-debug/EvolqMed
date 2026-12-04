@@ -768,12 +768,13 @@ function splitPdfQuestions(pages){
   block=block.replace(/\[\[PAGINA \d+\]\]/g,'').trim();
   // Detecta marcadores mesmo quando o PDF.js os entrega como itens separados
   // ou quando o texto da alternativa continua em linhas subsequentes.
-  const markerRe=/(?:^|[\n\r])\s*\(\s*([A-E])\s*\)\s*|(?:^|[\n\r])\s*([A-E])\s*[).:-]\s*|\(\s*([A-E])\s*\)\s*/gmi;
+  const markerRe=/(?:^|[\n\r])\s*\(\s*([A-E])\s*\)\s*|(?:^|[\n\r])\s*([A-E])\s*[).:-]\s*/gmi;
   const markers=[];let hit;
   while((hit=markerRe.exec(block))!==null){
    const letter=(hit[1]||hit[2]||hit[3]||'').toUpperCase();
    if(!letter)continue;
-   const markerOffset=hit[0].indexOf('(')>=0?hit[0].indexOf('('):hit[0].search(/[A-E]/i);\n   markers.push({letter,index:hit.index+markerOffset,end:markerRe.lastIndex});
+   const markerOffset=hit[0].indexOf('(')>=0?hit[0].indexOf('('):hit[0].search(/[A-E]/i);
+   markers.push({letter,index:hit.index+markerOffset,end:markerRe.lastIndex});
   }
   const unique=markers.filter((v,j,a)=>a.findIndex(x=>x.letter===v.letter)===j);
   const ordered=unique.filter((v,j)=>j===0||'ABCDE'.indexOf(v.letter)>'ABCDE'.indexOf(unique[j-1].letter));
