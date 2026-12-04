@@ -758,7 +758,7 @@ async function getPdfModule(){
 function splitPdfQuestions(pages){
  const joined=pages.map(p=>'\n[[PAGINA '+p.page+']]\n'+p.text.replace(/\r/g,'\n')).join('\n');
  const starts=[...joined.matchAll(/(?:^|\n)\s*(?:QUEST[AÃ]O\s*(\d{1,3})\s*[.)º°:-]\s*|(\d{1,3})\s*[.)º°:-]\s+(?=\S))/gmi)];
- if(starts.length<2)return [];
+ if(starts.length<1)return [];
  const out=[];
  for(let i=0;i<starts.length;i++){
   const m=starts[i],start=m.index+(m[0].startsWith('\n')?1:0),end=i+1<starts.length?starts[i+1].index:joined.length;
@@ -766,19 +766,34 @@ function splitPdfQuestions(pages){
   block=block.replace(/^\s*(?:QUEST[AÃ]O\s*)?\d{1,3}\s*[.)º°:-]\s*/i,'');
   const pageMatch=block.match(/\[\[PAGINA (\d+)\]\]/);
   block=block.replace(/\[\[PAGINA \d+\]\]/g,'').trim();
-  const lines=block.split('\n').map(x=>x.trim()).filter(Boolean);
-  const altRe=/^\s*(?:\(([A-E])\)|([A-E])\s*[).:-])\s*(.*)$/i;
-  const altIndexes=[];
-  lines.forEach((line,index)=>{const a=line.match(altRe);if(a)altIndexes.push({index,letter:(a[1]||a[2]).toUpperCase(),text:a[3]||''});});
+  // Detecta marcadores mesmo quando o PDF.js os entrega como itens separados
+  // ou quando o texto da alternativa continua em linhas subsequentes.
+  const markerRe=/(?:^|[\n\r])\s*\(\s*([A-E])\s*\)\s*|(?:^|[\n\r])\s*([A-E])\s*[).:-]\s*|\(\s*([A-E])\s*\)\s*/gmi;
+  const markers=[];let hit;
+  while((hit=markerRe.exec(block))!==null){
+   const letter=(hit[1]||hit[2]||hit[3]||'').toUpperCase();
+   if(!letter)continue;
+   markers.push({letter,index:hit.index+hit[0].search(/[A-E]/i),end:markerRe.lastIndex});
+  }
+  const unique=markers.filter((v,j,a)=>a.findIndex(x=>x.letter===v.letter)===j);
+  const ordered=unique.filter((v,j)=>j===0||'ABCDE'.indexOf(v.letter)>'ABCDE'.indexOf(unique[j-1].letter));
   let statement=block,alternatives={};
-  if(altIndexes.length>=4){
-   statement=lines.slice(0,altIndexes[0].index).join('\n').trim();
-   altIndexes.forEach((a,j)=>{
-    const next=altIndexes[j+1]?.index??lines.length;
-    const continuation=lines.slice(a.index+1,next).join('\n');
-    const value=[a.text,continuation].filter(Boolean).join('\n').trim();
+  if(ordered.length>=4&&ordered.slice(0,4).map(x=>x.letter).join('')==='ABCD'){
+   statement=block.slice(0,markers.find(x=>x.letter==='A').index).trim();
+   ordered.forEach((a,j)=>{
+    const next=ordered[j+1];
+    const value=block.slice(a.end,next?next.index:block.length).trim().replace(/^[-:.)\s]+/,'');
     if(value)alternatives[a.letter]=value;
    });
+  }else{
+   // Fallback por linhas para PDFs que usam rótulos sem parênteses.
+   const lines=block.split('\n').map(x=>x.trim()).filter(Boolean);
+   const altRe=/^\s*(?:\(([A-E])\)|([A-E])\s*[).:-])\s*(.*)$/i;
+   const found=[];lines.forEach((line,index)=>{const a=line.match(altRe);if(a)found.push({index,letter:(a[1]||a[2]).toUpperCase(),text:a[3]||''});});
+   if(found.length>=4){
+    statement=lines.slice(0,found[0].index).join('\n').trim();
+    found.forEach((a,j)=>{const next=found[j+1]?.index??lines.length;const value=[a.text,...lines.slice(a.index+1,next)].filter(Boolean).join('\n').trim();if(value)alternatives[a.letter]=value;});
+   }
   }
   if(statement.length>25)out.push({sequence_no:Number(m[1]||m[2]),statement,alternatives,source_page:pageMatch?Number(pageMatch[1]):null});
  }
