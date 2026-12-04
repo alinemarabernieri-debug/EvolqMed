@@ -907,10 +907,27 @@ function renderImportBatch(batchId,allRows,batches){
 }
 async function saveImportedQuestion(id){
  const get=(selector)=>document.querySelector(selector);
- const statement=get('[data-imp-statement="'+id+'"]').value,alternatives={};
- document.querySelectorAll('[data-imp-alt="'+id+'"]').forEach(el=>{if(el.dataset.letter!=='E'&&el.value.trim())alternatives[el.dataset.letter]=el.value.trim();});const hasE=document.querySelector('[data-imp-has-e="'+id+'"]')?.checked;if(hasE){const e=document.querySelector('[data-imp-alt="'+id+'"][data-letter="E"]')?.value.trim();if(e)alternatives.E=e;}
- const payload={statement,alternatives,correct_answer:get('[data-imp-key="'+id+'"]').value||null,subject:get('[data-imp-subject="'+id+'"]').value.trim()||null,topic:get('[data-imp-topic="'+id+'"]').value.trim()||null,knowledge_type:get('[data-imp-knowledge="'+id+'"]').value.trim()||null,explanation:get('[data-imp-explanation="'+id+'"]').value.trim()||null};
- const {error}=await db.from('exam_import_questions').update(payload).eq('id',id);if(error){importMsg('Erro ao salvar revisão: '+error.message);return;}importMsg('Revisão salva.');loadImportBatches();
+ const saveButton=document.querySelector('[data-imp-save="'+id+'"]');
+ if(saveButton){saveButton.disabled=true;saveButton.textContent='Salvando...';}
+ try{
+  const current=await db.from('exam_import_questions').select('status').eq('id',id).single();
+  if(current.error)throw new Error('Não foi possível verificar o status da questão: '+current.error.message);
+  const statement=get('[data-imp-statement="'+id+'"]').value,alternatives={};
+  document.querySelectorAll('[data-imp-alt="'+id+'"]').forEach(el=>{if(el.dataset.letter!=='E'&&el.value.trim())alternatives[el.dataset.letter]=el.value.trim();});
+  const hasE=get('[data-imp-has-e="'+id+'"]')?.checked;
+  if(hasE){const e=get('[data-imp-alt="'+id+'"][data-letter="E"]')?.value.trim();if(e)alternatives.E=e;}
+  const payload={statement,alternatives,correct_answer:get('[data-imp-key="'+id+'"]').value||null,subject:get('[data-imp-subject="'+id+'"]').value.trim()||null,topic:get('[data-imp-topic="'+id+'"]').value.trim()||null,knowledge_type:get('[data-imp-knowledge="'+id+'"]').value.trim()||null,explanation:get('[data-imp-explanation="'+id+'"]').value.trim()||null};
+  // Salvar a revisão nunca publica a questão nem altera seu status.
+  if(current.data.status==='pending')payload.status='pending';
+  const saved=await db.from('exam_import_questions').update(payload).eq('id',id).select('status').single();
+  if(saved.error)throw new Error('Erro ao salvar revisão: '+saved.error.message);
+  if(current.data.status==='pending'&&saved.data.status!=='pending')throw new Error('A revisão foi salva, mas o status deixou de ser pendente. Atualize a página e confira o lote antes de continuar.');
+  importMsg('Revisão salva. A questão continua pendente; agora você pode aprová-la e publicá-la quando estiver pronta.');
+ }catch(error){
+  importMsg(error.message||'Não foi possível salvar a revisão.');
+ }finally{
+  if(saveButton){saveButton.disabled=false;saveButton.textContent='Salvar revisão';}
+ }
 }
 async function approveImportedQuestion(id,batch){
  const get=(selector)=>document.querySelector(selector),q={};
@@ -963,7 +980,7 @@ db.auth.onAuthStateChange((event,session)=>{if(event==='PASSWORD_RECOVERY'){show
 // Exibe erros de links de recuperação expirados/inválidos retornados pelo Supabase.
 (()=>{const query=new URLSearchParams(window.location.search);const hash=new URLSearchParams(window.location.hash.replace(/^#/,'').replace(/^\?/,''));const error=query.get('error_description')||query.get('error')||query.get('error_code')||hash.get('error_description')||hash.get('error')||hash.get('error_code');if(error){const normalized=decodeURIComponent(String(error).replace(/\+/g,' '));$('recoveryMsg').textContent=/expired|invalid|otp_expired|access_denied/i.test(normalized)?'Este link de recuperação é inválido ou expirou. Solicite um novo link.':normalized;$('loginView').classList.remove('hidden');$('appView').classList.add('hidden');$('loginForm').classList.remove('hidden');$('recoveryRequestForm').classList.add('hidden');$('passwordRecoveryForm').classList.add('hidden');}})();
 // Atualização controlada: só exibe o aviso quando existe um Service Worker novo aguardando ativação.
-const APP_VERSION='2026.12.04.10';
+const APP_VERSION='2026.12.04.11';
 let pendingAppWorker=null;
 let appUpdateReloading=false;
 function showAppUpdate(worker){
